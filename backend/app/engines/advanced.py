@@ -41,7 +41,7 @@ def backtest(c,fast=9,slow=21,fee_bps=10):
     return {'trades':len(returns),'win_rate_pct':round(len(wins)/len(returns)*100,2) if returns else 0,'net_return_pct':round((equity-1)*100,2),'profit_factor':round(gw/gl,3) if gl else None,'max_drawdown_pct':round(maxdd*100,2),'fees_bps_per_side':fee_bps,'method':'EMA crossover close-to-close; simplified; no slippage; open final position excluded','mode':'PAPER_ONLY'}
 def technical(c):
     close=[x['close'] for x in c];f,s=ema(close,9),ema(close,21)
-    return {'ema_9':f[-1] if f else None,'ema_21':s[-1] if s else None,'rsi_14':rsi(close),'macd':macd(close),'atr_14':atr(c),'bollinger':bollinger(close),'vwap':vwap(c),'obv':obv(c),'volume_profile':volume_profile(c),'stochastic':stochastic(c),'directional_index':directional_index(c),'structure':structure(c),'regime':regime(c)}
+    return {'ema_9':f[-1] if f else None,'ema_21':s[-1] if s else None,'rsi_14':rsi(close),'macd':macd(close),'atr_14':atr(c),'bollinger':bollinger(close),'vwap':vwap(c),'obv':obv(c),'volume_profile':volume_profile(c),'stochastic':stochastic(c),'directional_index':directional_index(c),'supertrend':supertrend(c),'smart_money':smart_money(c),'structure':structure(c),'regime':regime(c)}
 def explain_pre_explosion(result):
     ev=result.get('evidence',{}); positives=[k.replace('_',' ') for k,v in ev.items() if v>=10]; negatives=[k.replace('_',' ') for k,v in ev.items() if v==0]
     return {'summary':f"{result['classification']} research score {result['score']}/100 for {result['symbol']}.",'supporting_evidence':positives,'missing_or_weak_evidence':negatives,'caveat':'This is a deterministic explanation of heuristic inputs, not an AI prediction. Confirm order-book and derivatives context independently.','invalidation':'Reassess if price loses the recent swing support or volume momentum fades.'}
@@ -81,3 +81,27 @@ def directional_index(c,p=14):
         up=cur['high']-prev['high'];down=prev['low']-cur['low'];plus.append(up if up>down and up>0 else 0);minus.append(down if down>up and down>0 else 0)
     tr=sum(trs[-p:]);pd=sum(plus[-p:]);md=sum(minus[-p:]);pdi=100*pd/tr if tr else 0;mdi=100*md/tr if tr else 0;dx=100*abs(pdi-mdi)/(pdi+mdi) if pdi+mdi else 0
     return {'adx':round(dx,2),'plus_di':round(pdi,2),'minus_di':round(mdi,2),'note':'Single-window directional index approximation, not Wilder-smoothed ADX.'}
+
+def smart_money(c):
+    if len(c)<10:return {'status':'INSUFFICIENT_DATA'}
+    highs=[];lows=[]
+    for i in range(2,len(c)-2):
+        if c[i]['high']>max(x['high'] for x in c[i-2:i]+c[i+1:i+3]):highs.append((i,c[i]['high']))
+        if c[i]['low']<min(x['low'] for x in c[i-2:i]+c[i+1:i+3]):lows.append((i,c[i]['low']))
+    last=c[-1];prior_high=highs[-1][1] if highs else max(x['high'] for x in c[:-1]);prior_low=lows[-1][1] if lows else min(x['low'] for x in c[:-1])
+    bos='BULLISH' if last['close']>prior_high else 'BEARISH' if last['close']<prior_low else 'NONE'
+    fvg=[]
+    for i in range(2,len(c)):
+        if c[i]['low']>c[i-2]['high']:fvg.append({'type':'BULLISH_FVG','low':c[i-2]['high'],'high':c[i]['low'],'candle_index':i})
+        elif c[i]['high']<c[i-2]['low']:fvg.append({'type':'BEARISH_FVG','low':c[i]['high'],'high':c[i-2]['low'],'candle_index':i})
+    hi=max(x['high'] for x in c[-50:]);lo=min(x['low'] for x in c[-50:]);mid=(hi+lo)/2
+    eqh=[p for _,p in highs[-8:] if sum(abs(p-q)/p<.001 for _,q in highs[-8:])>=2]
+    eql=[p for _,p in lows[-8:] if sum(abs(p-q)/p<.001 for _,q in lows[-8:])>=2]
+    return {'structure_break':bos,'last_confirmed_swing_high':highs[-1][1] if highs else None,'last_confirmed_swing_low':lows[-1][1] if lows else None,'equal_high_candidates':sorted(set(round(x,8) for x in eqh)),'equal_low_candidates':sorted(set(round(x,8) for x in eql)),'recent_fair_value_gaps':fvg[-10:],'range_high_50':hi,'range_low_50':lo,'range_midpoint':mid,'premium_discount':'PREMIUM' if last['close']>mid else 'DISCOUNT','note':'Rule-based OHLC approximations; not institutional order-flow or verified smart-money positioning.'}
+def supertrend(c,p=10,mult=3):
+    if len(c)<p+2:return {'value':None,'direction':'INSUFFICIENT_DATA'}
+    ranges=[]
+    for i in range(1,len(c)):
+        x,prev=c[i],c[i-1];ranges.append(max(x['high']-x['low'],abs(x['high']-prev['close']),abs(x['low']-prev['close'])))
+    a=sum(ranges[-p:])/p;x=c[-1];mid=(x['high']+x['low'])/2;upper=mid+mult*a;lower=mid-mult*a
+    return {'upper_band':round(upper,8),'lower_band':round(lower,8),'atr':round(a,8),'direction':'BULLISH' if x['close']>=mid else 'BEARISH','note':'Single-bar ATR band approximation, not recursively smoothed Supertrend.'}

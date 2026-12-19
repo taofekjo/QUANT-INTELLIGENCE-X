@@ -1,6 +1,6 @@
 from fastapi import APIRouter,HTTPException,Query
 from app.services.market_data import MarketData
-from app.engines.advanced import order_flow,liquidity,derivatives,structure,multi_timeframe,regime,technical,risk_plan,backtest,explain_pre_explosion,whale_prints
+from app.engines.advanced import order_flow,liquidity,derivatives,structure,multi_timeframe,regime,technical,risk_plan,backtest,explain_pre_explosion,whale_prints,smart_money
 from app.engines.pre_explosion import analyze
 router=APIRouter(prefix='/intelligence',tags=['Intelligence engines']);svc=MarketData()
 def fail(e):return HTTPException(502,'Market data unavailable: '+type(e).__name__)
@@ -82,4 +82,8 @@ async def market_rotation(market:str=Query('spot',pattern='^(spot|futures)$'),li
   pairs=[{'symbol':x['symbol'],'change_24h_pct':float(x['priceChangePercent']),'quote_volume_24h':float(x['quoteVolume']),'last_price':float(x['lastPrice'])} for x in all_t if x['symbol'].endswith('USDT')]
   ranked=sorted(pairs,key=lambda x:x['quote_volume_24h'],reverse=True)[:limit];adv=sum(x['change_24h_pct']>0 for x in ranked)
   return {'market':market,'sample_size':len(ranked),'advancing':adv,'declining':sum(x['change_24h_pct']<0 for x in ranked),'advance_ratio_pct':round(adv/len(ranked)*100,1) if ranked else None,'leaders':sorted(ranked,key=lambda x:x['change_24h_pct'],reverse=True)[:5],'laggards':sorted(ranked,key=lambda x:x['change_24h_pct'])[:5],'note':'Breadth proxy from top quote-volume USDT pairs, not a complete sector-rotation or capital-flow model.'}
+ except Exception as e:raise fail(e)
+@router.get('/smart-money')
+async def smart_money_view(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^(spot|futures)$'),interval:str='1h'):
+ try:return smart_money(await svc.klines(symbol.upper(),interval,market,200))
  except Exception as e:raise fail(e)
