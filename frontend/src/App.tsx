@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {LucideIcon} from 'lucide-react';
 import {Activity,ArrowDownUp,BarChart3,Bell,BookOpen,BrainCircuit,LineChart,ChevronRight,Globe2,Layers3,LayoutDashboard,Menu,RefreshCw,ScanSearch,ShieldCheck,Target,TrendingUp,Wallet,Wifi} from 'lucide-react';
-const API=(import.meta.env.VITE_API_BASE_URL||'https://quant-intelligence-x-api.onrender.com').replace(/\\/$/,'');
+const API=(import.meta.env.VITE_API_BASE_URL||'https://quant-intelligence-x-api.onrender.com').replace(/\/$/,'');
 const items:[string,string,LucideIcon][]=[['overview','Overview',LayoutDashboard],['pre-explosion','Pre-Explosion Radar',ScanSearch],['technical','Technical Engines',LineChart],['order-flow','Order Flow',ArrowDownUp],['liquidity','Liquidity Intelligence',Layers3],['derivatives','Derivatives',BarChart3],['structure','Market Structure',TrendingUp],['smart-money','Smart Money Analysis',BrainCircuit],['multi-timeframe','Multi-Timeframe',Activity],['regime','Market Regime',BrainCircuit],['backtest','Backtesting',BookOpen],['paper-trading','Paper Trading',Wallet],['risk-plan','Risk Calculator',Wallet],['whales','Whale Prints',Activity],['explain','AI Evidence Explain',BrainCircuit],['scan-universe','Market Scanner',ScanSearch],['market-rotation','Market Rotation',TrendingUp],['alerts','Alerts Center',Bell]];
 type AnyData=Record<string,any>;
 export default function App(){
