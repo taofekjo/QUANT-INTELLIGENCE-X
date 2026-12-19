@@ -149,7 +149,11 @@ async def market_ticker(symbol:str="BTCUSDT",market:str="spot"):
     return await ticker(symbol,market)
 
 @app.get("/api/v1/intelligence/{engine}")
-async def intelligence(engine:str,symbol:str="BTCUSDT",market:str="spot",interval:str="15m",limit:int=300):
+async def intelligence(engine:str,symbol:str="BTCUSDT",market:str="spot",interval:str="15m",limit:int=300,entry:float|None=None,stop:float|None=None,risk_usd:float=25):
+    if engine=="risk-plan":
+        if entry is None or stop is None or entry<=0 or stop<=0 or entry==stop or risk_usd<=0: raise HTTPException(400,"Provide positive entry, stop and risk_usd; entry and stop must differ")
+        distance=abs(entry-stop); qty=risk_usd/distance
+        return {"entry":entry,"stop":stop,"risk_budget_usd":risk_usd,"risk_per_unit":distance,"position_quantity":qty,"notional_usd":qty*entry,"risk_percent_of_notional":round(risk_usd/(qty*entry)*100,4),"mode":"PAPER_ONLY"}
     if market not in {"spot","futures"}: raise HTTPException(400,"market must be spot or futures")
     rows,provider=await candles(symbol,market,interval,limit)
     a=analyze(rows); s=structure(rows)
@@ -180,8 +184,6 @@ async def intelligence(engine:str,symbol:str="BTCUSDT",market:str="spot",interva
         return {**base,"strategy":"EMA 9/21 crossover, long-only, close-to-close, no fees/slippage","closed_trades":len(trades),"win_rate_percent":round(sum(x>0 for x in trades)/len(trades)*100,2) if trades else None,"total_return_percent":round(sum(trades),3),"average_trade_percent":round(sum(trades)/len(trades),3) if trades else None,"trade_returns_percent":[round(x,3) for x in trades]}
     if engine=="explain":
         return {**base,"score":a["score"],"classification":"Bullish evidence" if a["trend"]=="BULLISH" and a["score"]>=55 else "Bearish evidence" if a["trend"]=="BEARISH" else "Mixed / insufficient evidence","evidence":a["score_components"],"explanation":"Deterministic explanation from measured OHLCV features. This endpoint does not call a generative AI model."}
-    if engine=="risk-plan":
-        return {"error":"Use /api/v1/intelligence/risk-plan with entry, stop and risk_usd"}
     if engine=="whales":
         large=sorted([{"time":x["time"],"price":x["close"],"base_volume":x["volume"],"quote_volume":x["quote_volume"]} for x in rows if x["quote_volume"]>0],key=lambda z:z["quote_volume"],reverse=True)[:10]
         return {**base,"largest_candles_by_quote_volume":large,"method":"Large candle-volume proxy, not identified whale wallets or individual trade prints"}
