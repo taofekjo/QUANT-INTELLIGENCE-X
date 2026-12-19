@@ -1,10 +1,9 @@
 from fastapi import APIRouter,HTTPException,Query
 from app.services.market_data import MarketData
-from app.engines.advanced import order_flow,liquidity,derivatives,structure,multi_timeframe,regime,technical,risk_plan,backtest
+from app.engines.advanced import order_flow,liquidity,derivatives,structure,multi_timeframe,regime,technical,risk_plan,backtest,explain_pre_explosion,whale_prints
 from app.engines.pre_explosion import analyze
-router=APIRouter(prefix='/intelligence',tags=['Intelligence engines'])
-svc=MarketData()
-def fail(e): return HTTPException(502,'Market data unavailable: '+type(e).__name__)
+router=APIRouter(prefix='/intelligence',tags=['Intelligence engines']);svc=MarketData()
+def fail(e):return HTTPException(502,'Market data unavailable: '+type(e).__name__)
 @router.get('/technical')
 async def technical_view(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^(spot|futures)$'),interval:str='15m'):
  try:return technical(await svc.klines(symbol.upper(),interval,market,200))
@@ -13,13 +12,18 @@ async def technical_view(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^
 async def flow(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^(spot|futures)$')):
  try:return order_flow(await svc.trades(symbol.upper(),market))
  except Exception as e:raise fail(e)
+@router.get('/whales')
+async def whales(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^(spot|futures)$'),minimum_quote:float=Query(100000,gt=0)):
+ try:return whale_prints(await svc.trades(symbol.upper(),market),minimum_quote)
+ except Exception as e:raise fail(e)
 @router.get('/liquidity')
 async def liquidity_view(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^(spot|futures)$')):
  try:return liquidity(await svc.depth(symbol.upper(),market))
  except Exception as e:raise fail(e)
 @router.get('/derivatives')
 async def derivatives_view(symbol:str='BTCUSDT'):
- try:return derivatives(**(lambda d:{'oi':d['open_interest'],'funding':d['funding']})(await svc.derivatives(symbol.upper())))
+ try:
+  d=await svc.derivatives(symbol.upper());return derivatives(d['open_interest'],d['funding'])
  except Exception as e:raise fail(e)
 @router.get('/structure')
 async def structure_view(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^(spot|futures)$'),interval:str='1h'):
@@ -40,6 +44,10 @@ async def mtf(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^(spot|futur
 async def pre(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^(spot|futures)$'),interval:str='15m'):
  try:return analyze(await svc.klines(symbol.upper(),interval,market,200),symbol.upper(),market,interval)
  except Exception as e:raise fail(e)
+@router.get('/explain')
+async def explain(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^(spot|futures)$'),interval:str='15m'):
+ try:return explain_pre_explosion(analyze(await svc.klines(symbol.upper(),interval,market,200),symbol.upper(),market,interval))
+ except Exception as e:raise fail(e)
 @router.get('/symbols')
 async def symbols(market:str=Query('spot',pattern='^(spot|futures)$')):
  try:return {'market':market,'symbols':await svc.exchange_symbols(market)}
@@ -50,6 +58,20 @@ async def backtest_view(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^(
  try:return backtest(await svc.klines(symbol.upper(),interval,market,500),fast,slow,fee_bps)
  except Exception as e:raise fail(e)
 @router.get('/risk-plan')
-def risk(entry:float,stop:float,risk_usd:float): 
+def risk(entry:float,stop:float,risk_usd:float):
  try:return risk_plan(entry,stop,risk_usd)
  except ValueError as e:raise HTTPException(422,str(e))
+@router.get('/scan-universe')
+async def scan_universe(market:str=Query('spot',pattern='^(spot|futures)$'),interval:str='15m',limit:int=Query(10,ge=1,le=30)):
+ try:
+  base=svc.base(market);path='/fapi/v1/ticker/24hr' if market=='futures' else '/api/v3/ticker/24hr'
+  tickers=await svc.get(base+path,{})
+  liquid=sorted([x for x in tickers if x['symbol'].endswith('USDT') and not any(z in x['symbol'] for z in ['UPUSDT','DOWNUSDT','BULLUSDT','BEARUSDT'])],key=lambda x:float(x['quoteVolume']),reverse=True)[:limit]
+  results=[]
+  for item in liquid:
+   try:
+    c=await svc.klines(item['symbol'],interval,market,100);a=analyze(c,item['symbol'],market,interval)
+    results.append({'symbol':item['symbol'],'score':a['score'],'classification':a['classification'],'price':a['last_price'],'relative_volume':a['relative_volume'],'change_24h_pct':float(item['priceChangePercent']),'quote_volume_24h':float(item['quoteVolume'])})
+   except Exception:continue
+  return {'market':market,'interval':interval,'requested':limit,'scanned':len(results),'results':sorted(results,key=lambda x:x['score'],reverse=True),'note':'Top quote-volume USDT markets only; this is not an exhaustive all-token CEX/DEX scan.'}
+ except Exception as e:raise fail(e)
