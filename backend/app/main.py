@@ -68,6 +68,48 @@ def rsi(values, period=14):
     ag=sum(gains)/period; al=sum(losses)/period
     return 100 if al==0 else round(100-100/(1+ag/al),2)
 
+
+async def orderbook_snapshot(symbol: str, market: str):
+    async with httpx.AsyncClient() as c:
+        errors=[]
+        root=BINANCE_FUT[0] if market=="futures" else BINANCE_SPOT[0]
+        path="/fapi/v1/depth" if market=="futures" else "/api/v3/depth"
+        try:
+            d=await get_json(c,root+path,{"symbol":symbol,"limit":100})
+            bids=[(num(x[0]),num(x[1])) for x in d.get("bids",[])]
+            asks=[(num(x[0]),num(x[1])) for x in d.get("asks",[])]
+            provider="binance"
+        except Exception as e:
+            errors.append("Binance: "+str(e)[:120])
+            try:
+                d=await get_json(c,BYBIT+"/v5/market/orderbook",{"category":"linear" if market=="futures" else "spot","symbol":symbol,"limit":200})
+                result=d.get("result",{})
+                bids=[(num(x[0]),num(x[1])) for x in result.get("b",[])]
+                asks=[(num(x[0]),num(x[1])) for x in result.get("a",[])]
+                provider="bybit"
+            except Exception as e:
+                raise HTTPException(502,"Order book unavailable from Binance and Bybit: "+str(e)[:180])
+    bid_value=sum(p*q for p,q in bids); ask_value=sum(p*q for p,q in asks)
+    total=bid_value+ask_value
+    best_bid=bids[0][0] if bids else 0; best_ask=asks[0][0] if asks else 0
+    return {"provider":provider,"best_bid":best_bid,"best_ask":best_ask,"spread":best_ask-best_bid,"spread_percent":round((best_ask-best_bid)/((best_ask+best_bid)/2)*100,5) if best_bid and best_ask else None,"bid_notional":round(bid_value,2),"ask_notional":round(ask_value,2),"imbalance_percent":round((bid_value-ask_value)/total*100,2) if total else None,"top_bid_levels":[{"price":p,"quantity":q} for p,q in bids[:10]],"top_ask_levels":[{"price":p,"quantity":q} for p,q in asks[:10]]}
+
+async def recent_trade_flow(symbol: str, market: str):
+    async with httpx.AsyncClient() as c:
+        root=BINANCE_FUT[0] if market=="futures" else BINANCE_SPOT[0]
+        path="/fapi/v1/aggTrades" if market=="futures" else "/api/v3/aggTrades"
+        try:
+            raw=await get_json(c,root+path,{"symbol":symbol,"limit":500})
+            buy=sum(num(x["q"]) for x in raw if not x.get("m",False))
+            sell=sum(num(x["q"]) for x in raw if x.get("m",False))
+            return {"provider":"binance","buy_volume":buy,"sell_volume":sell,"delta":buy-sell,"buy_share_percent":round(buy/(buy+sell)*100,2) if buy+sell else None,"trades_count":len(raw),"method":"Aggregate trades; buyer-maker flag identifies taker side"}
+        except Exception:
+            raw=await get_json(c,BYBIT+"/v5/market/recent-trade",{"category":"linear" if market=="futures" else "spot","symbol":symbol,"limit":500})
+            items=raw.get("result",{}).get("list",[])
+            buy=sum(num(x.get("size")) for x in items if x.get("side")=="Buy")
+            sell=sum(num(x.get("size")) for x in items if x.get("side")=="Sell")
+            return {"provider":"bybit","buy_volume":buy,"sell_volume":sell,"delta":buy-sell,"buy_share_percent":round(buy/(buy+sell)*100,2) if buy+sell else None,"trades_count":len(items),"method":"Bybit recent public trades"}
+
 def analyze(rows):
     if len(rows)<30: raise HTTPException(422,"At least 30 candles are required for analysis")
     close=[x["close"] for x in rows]; high=[x["high"] for x in rows]; low=[x["low"] for x in rows]; vol=[x["volume"] for x in rows]
@@ -160,16 +202,18 @@ async def intelligence(engine:str,symbol:str="BTCUSDT",market:str="spot",interva
     base={"symbol":symbol.upper(),"market":market,"interval":interval,"provider":provider,"as_of":datetime.now(timezone.utc).isoformat(),"candles_used":len(rows)}
     if engine=="technical": return {**base,**a}
     if engine in {"structure","smart-money"}: return {**base,**s}
+    if engine=="orderbook": return {**base,**(await orderbook_snapshot(symbol,market))}
     if engine=="order-flow":
-        buys=sum(x["taker_buy_base"] for x in rows[-50:]); total=sum(x["volume"] for x in rows[-50:])
-        return {**base,"taker_buy_base":buys if buys else None,"estimated_sell_base":max(0,total-buys) if buys else None,"buy_share_percent":round(buys/total*100,2) if buys else None,"volume_delta":round(2*buys-total,6) if buys else None,"data_quality":"Binance kline taker volume; Bybit fallback lacks taker-side split"}
+        flow=await recent_trade_flow(symbol,market)
+        return {**base,**flow,"candle_taker_buy_base":sum(x["taker_buy_base"] for x in rows[-50:]) or None,"candle_volume":sum(x["volume"] for x in rows[-50:])}
     if engine=="liquidity":
+        book=await orderbook_snapshot(symbol,market)
         bins={}
         lo=min(x["low"] for x in rows[-100:]); hi=max(x["high"] for x in rows[-100:]); step=(hi-lo)/20 if hi>lo else 1
         for x in rows[-100:]:
             k=round((x["close"]-lo)/step) if step else 0; bins[k]=bins.get(k,0)+x["volume"]
         ranked=sorted([{"price_level":round(lo+k*step,8),"volume":round(v,4)} for k,v in bins.items()],key=lambda z:z["volume"],reverse=True)[:8]
-        return {**base,"high_volume_price_nodes":ranked,"range_high":max(x["high"] for x in rows[-100:]),"range_low":min(x["low"] for x in rows[-100:]),"method":"Close-price volume buckets; not full historical order book"}
+        return {**base,**book,"high_volume_price_nodes":ranked,"range_high":max(x["high"] for x in rows[-100:]),"range_low":min(x["low"] for x in rows[-100:]),"method":"Live top-of-book snapshot plus close-price historical volume buckets"}
     if engine=="pre-explosion":
         score=a["score"]; return {**base,**a,"classification":"HIGH_EARLY_SETUP" if score>=75 else "WATCH" if score>=55 else "LOW_EVIDENCE","signals":{"trend":a["trend"],"volume_expansion":a["relative_volume"]>=1.8,"volatility_compression":a["bollinger"]["width_percent"]<4,"breakout_up":a["breakout_up"],"momentum_positive":a["macd"]["histogram"]>0},"caveat":"Heuristic setup score, not a probability or guarantee of future price explosion"}
     if engine=="regime":
