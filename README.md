@@ -1,17 +1,31 @@
 # QUANT INTELLIGENCE X
+Multi-engine cryptocurrency market intelligence for Spot and USDT-M Futures.
 
-A modular cryptocurrency market-intelligence platform for Spot and Futures research, early-momentum detection and technical analysis. **PAPER TRADING ONLY** — no live-order functionality or exchange credentials.
+## Safety
+**PAPER TRADING ONLY.** The platform has no live order placement, API-key storage or exchange trading credentials. Research scores are heuristics, not predictions or financial advice.
 
-## Initial foundation
-- FastAPI backend and React + TypeScript frontend.
-- Public Binance market-data adapter with separate Spot and Futures endpoints.
-- EMA, RSI, MACD, ATR, Bollinger Bands, relative-volume and explainable Pre-Explosion scoring.
-- Docker-based local development; PostgreSQL and Redis services reserved for persistence and caching.
-- Arabic/English interface foundation and responsive dashboard.
+## Engines
+- Pre-Explosion radar: relative volume, EMA trend, MACD momentum, volatility compression, RSI zone and range breakout evidence.
+- Technical analysis: EMA, RSI, MACD, ATR, Bollinger Bands.
+- Order flow: public aggregate-trade buy/sell quote flow and delta proxy.
+- Liquidity intelligence: public order-book depth, imbalance, spread and largest visible levels.
+- Derivatives: Futures open interest and current funding/mark/index data.
+- Market structure: rolling swing levels and simple break-of-structure checks.
+- Multi-timeframe: 5m, 15m, 1h, 4h and 1d trend alignment.
+- Market regime: trend and realized candle-return volatility classification.
+- Risk calculator and simplified EMA crossover historical backtest.
 
-## Run
-`docker compose up --build`
+## API
+- `/api/v1/intelligence/pre-explosion`
+- `/api/v1/intelligence/technical`
+- `/api/v1/intelligence/order-flow`
+- `/api/v1/intelligence/liquidity`
+- `/api/v1/intelligence/derivatives`
+- `/api/v1/intelligence/structure`
+- `/api/v1/intelligence/multi-timeframe`
+- `/api/v1/intelligence/regime`
+- `/api/v1/intelligence/backtest`
+- `/api/v1/intelligence/risk-plan`
+- `/api/v1/intelligence/symbols`
 
-Web: http://localhost:5173 · API docs: http://localhost:8000/docs
-
-Provider access may vary by network or jurisdiction. Provider errors are surfaced; missing data is never fabricated. Scores are heuristic research signals, not guarantees or investment advice.
+Data is sourced from public Binance endpoints. Provider access can vary by region and network; failures are surfaced rather than replaced with fake data. Order-book depth and aggregate trades are snapshots, not historical full-depth reconstruction. The backtest is simplified and excludes slippage.
