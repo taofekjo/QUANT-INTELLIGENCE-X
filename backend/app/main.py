@@ -197,6 +197,8 @@ async def health():
     return {"status":"ok","version":APP_VERSION,"timestamp":datetime.now(timezone.utc).isoformat(),"providers":{"primary":"Binance public market data","secondary":"Bybit V5 public market data"},"trading_mode":"PAPER_ONLY"}
 @app.get("/api/v1/markets/klines")
 async def market_klines(symbol:str="BTCUSDT",market:str="spot",interval:str="15m",limit:int=120):
+    if engine=="multi-timeframe": return await multi_timeframe(symbol,market)
+    if engine in {"market-rotation","scan-universe"}: return await universe_scan(market,limit)
     if market not in {"spot","futures"}: raise HTTPException(400,"market must be spot or futures")
     rows,provider=await candles(symbol,market,interval,limit)
     return rows
