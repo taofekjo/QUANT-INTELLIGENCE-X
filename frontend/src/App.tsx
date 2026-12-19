@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import type {ComponentType} from 'react';
 import {Activity,ArrowDownUp,BarChart3,Bell,BookOpen,BrainCircuit,LineChart,ChevronRight,Globe2,Layers3,LayoutDashboard,Menu,RefreshCw,ScanSearch,ShieldCheck,Target,TrendingUp,Wallet,Wifi} from 'lucide-react';
 const API=import.meta.env.VITE_API_BASE_URL||'http://localhost:8000';
-const items:[string,string,ComponentType<{size?:number}>][]=[['overview','Overview',LayoutDashboard],['pre-explosion','Pre-Explosion Radar',ScanSearch],['technical','Technical Engines',ChartNoAxesCombined],['order-flow','Order Flow',ArrowDownUp],['liquidity','Liquidity Intelligence',Layers3],['derivatives','Derivatives',BarChart3],['structure','Market Structure',TrendingUp],['multi-timeframe','Multi-Timeframe',Activity],['regime','Market Regime',BrainCircuit],['backtest','Backtesting',BookOpen],['risk-plan','Risk Calculator',Wallet],['whales','Whale Prints',Activity],['explain','AI Evidence Explain',BrainCircuit],['scan-universe','Market Scanner',ScanSearch],['alerts','Alerts Center',Bell]];
+const items:[string,string,ComponentType<{size?:number}>][]=[['overview','Overview',LayoutDashboard],['pre-explosion','Pre-Explosion Radar',ScanSearch],['technical','Technical Engines',ChartNoAxesCombined],['order-flow','Order Flow',ArrowDownUp],['liquidity','Liquidity Intelligence',Layers3],['derivatives','Derivatives',BarChart3],['structure','Market Structure',TrendingUp],['multi-timeframe','Multi-Timeframe',Activity],['regime','Market Regime',BrainCircuit],['backtest','Backtesting',BookOpen],['risk-plan','Risk Calculator',Wallet],['whales','Whale Prints',Activity],['explain','AI Evidence Explain',BrainCircuit],['scan-universe','Market Scanner',ScanSearch],['market-rotation','Market Rotation',TrendingUp],['alerts','Alerts Center',Bell]];
 type AnyData=Record<string,any>;
 export default function App(){
  const[ar,setAr]=useState(false),[page,setPage]=useState('overview'),[market,setMarket]=useState('spot'),[symbol,setSymbol]=useState('BTCUSDT'),[interval,setInterval]=useState('15m'),[data,setData]=useState<AnyData|null>(null),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[risk,setRisk]=useState({entry:'100',stop:'95',amount:'25'}),[mobile,setMobile]=useState(false);
@@ -12,6 +12,7 @@ export default function App(){
   if(p==='risk-plan')path='/api/v1/intelligence/risk-plan?entry='+risk.entry+'&stop='+risk.stop+'&risk_usd='+risk.amount;
   if(p==='whales')path='/api/v1/intelligence/whales?symbol='+encodeURIComponent(symbol)+'&market='+market;
   if(p==='explain')path='/api/v1/intelligence/explain?symbol='+encodeURIComponent(symbol)+'&market='+market+'&interval='+interval;
+  if(p==='market-rotation')path='/api/v1/intelligence/market-rotation?market='+market+'&limit=20';
   if(p==='scan-universe')path='/api/v1/intelligence/scan-universe?market='+market+'&interval='+interval+'&limit=15';
   if(p==='derivatives')path='/api/v1/intelligence/derivatives?symbol='+encodeURIComponent(symbol);
   if(p==='multi-timeframe')path='/api/v1/intelligence/multi-timeframe?symbol='+encodeURIComponent(symbol)+'&market='+market;

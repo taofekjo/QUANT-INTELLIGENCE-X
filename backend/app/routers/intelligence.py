@@ -75,3 +75,11 @@ async def scan_universe(market:str=Query('spot',pattern='^(spot|futures)$'),inte
    except Exception:continue
   return {'market':market,'interval':interval,'requested':limit,'scanned':len(results),'results':sorted(results,key=lambda x:x['score'],reverse=True),'note':'Top quote-volume USDT markets only; this is not an exhaustive all-token CEX/DEX scan.'}
  except Exception as e:raise fail(e)
+@router.get('/market-rotation')
+async def market_rotation(market:str=Query('spot',pattern='^(spot|futures)$'),limit:int=Query(20,ge=5,le=50)):
+ try:
+  base=svc.base(market);path='/fapi/v1/ticker/24hr' if market=='futures' else '/api/v3/ticker/24hr';all_t=await svc.get(base+path,{})
+  pairs=[{'symbol':x['symbol'],'change_24h_pct':float(x['priceChangePercent']),'quote_volume_24h':float(x['quoteVolume']),'last_price':float(x['lastPrice'])} for x in all_t if x['symbol'].endswith('USDT')]
+  ranked=sorted(pairs,key=lambda x:x['quote_volume_24h'],reverse=True)[:limit];adv=sum(x['change_24h_pct']>0 for x in ranked)
+  return {'market':market,'sample_size':len(ranked),'advancing':adv,'declining':sum(x['change_24h_pct']<0 for x in ranked),'advance_ratio_pct':round(adv/len(ranked)*100,1) if ranked else None,'leaders':sorted(ranked,key=lambda x:x['change_24h_pct'],reverse=True)[:5],'laggards':sorted(ranked,key=lambda x:x['change_24h_pct'])[:5],'note':'Breadth proxy from top quote-volume USDT pairs, not a complete sector-rotation or capital-flow model.'}
+ except Exception as e:raise fail(e)
