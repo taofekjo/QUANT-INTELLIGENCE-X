@@ -356,3 +356,38 @@ async def engines_registry():
 @app.get("/api/v1/intelligence/whales")
 async def whales(symbol:str="BTCUSDT",market:str="spot"):
     return await intelligence("whales",symbol,market,"15m",300)
+
+
+@app.get('/api/v1/hunter/room')
+async def hunter_room(market: str = 'spot', interval: str = '5m', limit: int = 30, min_score: int = 55):
+    if market not in {'spot','futures'}: raise HTTPException(400,'market must be spot or futures')
+    if interval not in {'1m','5m','15m','1h'}: raise HTTPException(400,'unsupported interval')
+    limit=max(5,min(limit,60)); min_score=max(0,min(min_score,100))
+    async with httpx.AsyncClient() as c:
+        try:
+            if market=='futures':
+                info=await get_json(c,BINANCE_FUT[0]+'/fapi/v1/exchangeInfo'); ticks=await get_json(c,BINANCE_FUT[0]+'/fapi/v1/ticker/24hr')
+                allowed={x['symbol'] for x in info.get('symbols',[]) if x.get('status')=='TRADING' and x.get('quoteAsset')=='USDT' and x.get('contractType')=='PERPETUAL'}
+            else:
+                info=await get_json(c,BINANCE_SPOT[0]+'/api/v3/exchangeInfo'); ticks=await get_json(c,BINANCE_SPOT[0]+'/api/v3/ticker/24hr')
+                allowed={x['symbol'] for x in info.get('symbols',[]) if x.get('status')=='TRADING' and x.get('quoteAsset')=='USDT' and x.get('isSpotTradingAllowed',True)}
+            universe=[x for x in ticks if x.get('symbol') in allowed]; universe.sort(key=lambda x:num(x.get('quoteVolume')),reverse=True); universe=universe[:limit]; provider='binance'
+        except Exception:
+            try:
+                raw=await get_json(c,BYBIT+'/v5/market/tickers',{'category':'linear' if market=='futures' else 'spot'})
+                universe=[x for x in raw.get('result',{}).get('list',[]) if x.get('symbol','').endswith('USDT')]; universe.sort(key=lambda x:num(x.get('turnover24h')),reverse=True); universe=universe[:limit]; provider='bybit'
+            except Exception as e: raise HTTPException(502,'Hunter universe unavailable: '+str(e)[:120])
+    sem=asyncio.Semaphore(5)
+    async def inspect(item):
+        async with sem:
+            try:
+                symbol=item['symbol']; rows,source=await candles(symbol,market,interval,180); a=analyze(rows); closes=[x['close'] for x in rows]; price=a['last_price']; atr=a['atr_14']
+                change5=(closes[-1]/closes[-2]-1)*100 if closes[-2] else 0; change15=(closes[-1]/closes[-4]-1)*100 if closes[-4] else 0; change60=(closes[-1]/closes[-13]-1)*100 if closes[-13] else 0
+                width=a['bollinger']['width_percent']; stretch=abs(price-a['ema_9'])/max(atr,1e-12)
+                score=(25 if width<3 else 18 if width<4.5 else 8 if width<7 else 0)+(20 if a['relative_volume']>=1.7 else 14 if a['relative_volume']>=1.3 else 6 if a['relative_volume']>=1 else 0)+(15 if a['trend']=='BULLISH' else 7 if a['trend']=='NEUTRAL' else 0)+(15 if a['macd']['histogram']>0 and (a['rsi_14'] or 0)>=48 else 7 if a['macd']['histogram']>0 else 0)+(10 if a['taker_delta_base'] and a['taker_delta_base']>0 else 0)+(15 if stretch<.7 else 10 if stretch<1.2 else 4 if stretch<2 else 0)
+                if score<min_score:return None
+                direction='LONG' if a['trend']!='BEARISH' and a['macd']['histogram']>0 else 'WATCH'
+                return {'symbol':symbol,'score':score,'stage':'EARLY_SETUP' if score>=75 else 'FORMING' if score>=65 else 'WATCHLIST','direction':direction,'price':price,'movement':{'last_candle_percent':round(change5,3),'15m_percent':round(change15,3),'60m_percent':round(change60,3),'relative_volume':a['relative_volume'],'rsi':a['rsi_14'],'compression_percent':width,'trend':a['trend']},'plan':{'entry_low':round(price-atr*.25,10),'entry_high':round(price+atr*.15,10),'stop':round(price-atr*1.5,10),'target_1':round(price+atr*1.5,10) if direction=='LONG' else None,'target_2':round(price+atr*2.5,10) if direction=='LONG' else None,'target_3':round(price+atr*4,10) if direction=='LONG' else None},'path':closes[-24:],'as_of':datetime.now(timezone.utc).isoformat(),'provider':source,'interval':interval,'market':market}
+            except Exception:return None
+    found=await asyncio.gather(*(inspect(x) for x in universe)); found=sorted([x for x in found if x],key=lambda x:x['score'],reverse=True)
+    return {'mode':'OPPORTUNITY_HUNT_ONLY','provider':provider,'market':market,'interval':interval,'universe_checked':len(universe),'opportunities_found':len(found),'as_of':datetime.now(timezone.utc).isoformat(),'opportunities':found}
