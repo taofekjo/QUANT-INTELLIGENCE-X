@@ -133,10 +133,25 @@ def analyze(rows):
     trend="BULLISH" if e9[-1]>e21[-1]>e50[-1] else "BEARISH" if e9[-1]<e21[-1]<e50[-1] else "NEUTRAL"
     r=rsi(close)
     macd_hist=macd_line[-1]-sig[-1]
+    sma20=sum(close[-20:])/20; sma50=sum(close[-50:])/50
+    stoch_low=min(low[-14:]); stoch_high=max(high[-14:])
+    stochastic=(close[-1]-stoch_low)/(stoch_high-stoch_low)*100 if stoch_high>stoch_low else 50
+    plus_dm=[]; minus_dm=[]
+    for i in range(1,len(rows)):
+        up=high[i]-high[i-1]; down=low[i-1]-low[i]
+        plus_dm.append(up if up>down and up>0 else 0)
+        minus_dm.append(down if down>up and down>0 else 0)
+    tr14=sum(tr[-14:]); plus_di=100*sum(plus_dm[-14:])/max(tr14,1e-12); minus_di=100*sum(minus_dm[-14:])/max(tr14,1e-12)
+    adx=100*abs(plus_di-minus_di)/max(plus_di+minus_di,1e-12)
+    fib_hi=max(high[-100:]); fib_lo=min(low[-100:]); fib_range=fib_hi-fib_lo
+    fibonacci={"0.0":fib_hi,"0.236":fib_hi-fib_range*.236,"0.382":fib_hi-fib_range*.382,"0.5":fib_hi-fib_range*.5,"0.618":fib_hi-fib_range*.618,"0.786":fib_hi-fib_range*.786,"1.0":fib_lo}
+    vol_mean=sum(vol[-21:-1])/max(1,len(vol[-21:-1])); vol_sd=(sum((v-vol_mean)**2 for v in vol[-21:-1])/max(1,len(vol[-21:-1])))**.5
+    volume_z=(vol[-1]-vol_mean)/vol_sd if vol_sd else 0
+    supertrend_mid=(high[-1]+low[-1])/2
     # Weighted evidence score is a heuristic, not a calibrated probability.
     components={"trend":20 if trend=="BULLISH" else 0 if trend=="BEARISH" else 10,"rsi":15 if r is not None and 48<=r<=68 else 8 if r is not None and r<75 else 0,"volume":15 if rv>=1.8 else 8 if rv>=1.2 else 0,"macd":15 if macd_hist>0 else 0,"breakout":15 if last>recent_hi else 0,"compression":10 if compression<4 else 0,"vwap":10 if last>vwap else 0}
     score=round(sum(components.values()))
-    return {"last_price":last,"rsi_14":r,"ema_9":round(e9[-1],8),"ema_21":round(e21[-1],8),"ema_50":round(e50[-1],8),"ema_200":round(e200[-1],8),"macd":{"line":round(macd_line[-1],8),"signal":round(sig[-1],8),"histogram":round(macd_hist,8)},"atr_14":round(atr,8),"atr_percent":round(atr/max(last,1e-12)*100,4),"vwap":round(vwap,8),"bollinger":{"middle":mean,"upper":upper,"lower":lower,"width_percent":round(compression,4)},"relative_volume":round(rv,3),"obv":round(obv[-1],4),"taker_delta_base":round(delta,6) if delta else None,"trend":trend,"score":score,"score_type":"heuristic_evidence_score_not_probability","score_components":components,"recent_resistance":recent_hi,"recent_support":recent_lo,"breakout_up":last>recent_hi,"breakout_down":last<recent_lo,"candle_body_ratio":round(body/candle_range,3),"candle_time":rows[-1]["time"]}
+    return {"last_price":last,"rsi_14":r,"ema_9":round(e9[-1],8),"ema_21":round(e21[-1],8),"ema_50":round(e50[-1],8),"sma_20":round(sma20,8),"sma_50":round(sma50,8),"stochastic_14":round(stochastic,2),"adx_14":round(adx,2),"plus_di_14":round(plus_di,2),"minus_di_14":round(minus_di,2),"fibonacci_100_candles":fibonacci,"volume_z_score":round(volume_z,3),"supertrend_upper_approx":round(supertrend_mid+3*atr,8),"supertrend_lower_approx":round(supertrend_mid-3*atr,8),"ema_200":round(e200[-1],8),"macd":{"line":round(macd_line[-1],8),"signal":round(sig[-1],8),"histogram":round(macd_hist,8)},"atr_14":round(atr,8),"atr_percent":round(atr/max(last,1e-12)*100,4),"vwap":round(vwap,8),"bollinger":{"middle":mean,"upper":upper,"lower":lower,"width_percent":round(compression,4)},"relative_volume":round(rv,3),"obv":round(obv[-1],4),"taker_delta_base":round(delta,6) if delta else None,"trend":trend,"score":score,"score_type":"heuristic_evidence_score_not_probability","score_components":components,"recent_resistance":recent_hi,"recent_support":recent_lo,"breakout_up":last>recent_hi,"breakout_down":last<recent_lo,"candle_body_ratio":round(body/candle_range,3),"candle_time":rows[-1]["time"]}
 
 def structure(rows):
     hi=[x["high"] for x in rows]; lo=[x["low"] for x in rows]; cl=[x["close"] for x in rows]
@@ -216,6 +231,11 @@ async def intelligence(engine:str,symbol:str="BTCUSDT",market:str="spot",interva
         return {**base,**book,"high_volume_price_nodes":ranked,"range_high":max(x["high"] for x in rows[-100:]),"range_low":min(x["low"] for x in rows[-100:]),"method":"Live top-of-book snapshot plus close-price historical volume buckets"}
     if engine=="pre-explosion":
         score=a["score"]; return {**base,**a,"classification":"HIGH_EARLY_SETUP" if score>=75 else "WATCH" if score>=55 else "LOW_EVIDENCE","signals":{"trend":a["trend"],"volume_expansion":a["relative_volume"]>=1.8,"volatility_compression":a["bollinger"]["width_percent"]<4,"breakout_up":a["breakout_up"],"momentum_positive":a["macd"]["histogram"]>0},"caveat":"Heuristic setup score, not a probability or guarantee of future price explosion"}
+    if engine=="volume-anomaly": return {**base,"relative_volume":a["relative_volume"],"volume_z_score":a["volume_z_score"],"anomaly":a["volume_z_score"]>=2.5 or a["relative_volume"]>=2.0}
+    if engine=="volatility-compression": return {**base,"bollinger_width_percent":a["bollinger"]["width_percent"],"atr_percent":a["atr_percent"],"compressed":a["bollinger"]["width_percent"]<4}
+    if engine=="breakout": return {**base,"resistance":a["recent_resistance"],"support":a["recent_support"],"breakout_up":a["breakout_up"],"breakout_down":a["breakout_down"],"relative_volume":a["relative_volume"],"confirmed_up":a["breakout_up"] and a["relative_volume"]>1.2}
+    if engine=="fibonacci": return {**base,"levels":a["fibonacci_100_candles"],"current_price":a["last_price"]}
+    if engine=="momentum": return {**base,"rsi_14":a["rsi_14"],"macd":a["macd"],"stochastic_14":a["stochastic_14"],"adx_14":a["adx_14"],"trend":a["trend"]}
     if engine=="regime":
         regime="TRENDING" if a["trend"]!="NEUTRAL" and a["atr_percent"]>0.5 else "RANGE" if a["bollinger"]["width_percent"]<5 else "HIGH_VOLATILITY"
         return {**base,"regime":regime,"trend":a["trend"],"atr_percent":a["atr_percent"],"bollinger_width_percent":a["bollinger"]["width_percent"]}
@@ -245,7 +265,7 @@ async def intelligence(engine:str,symbol:str="BTCUSDT",market:str="spot",interva
                     d=await get_json(c,BYBIT+"/v5/market/tickers",{"category":"linear","symbol":symbol}); funding={"lastFundingRate":d["result"]["list"][0].get("fundingRate"),"markPrice":d["result"]["list"][0].get("markPrice")}
                 except Exception: pass
             return {**base,"derivatives_provider":source,"open_interest":num(oi.get("openInterest")) if oi else None,"funding_rate":num(funding.get("lastFundingRate")) if funding else None,"mark_price":num(funding.get("markPrice")) if funding else None,"global_long_short_ratio":num(ratio[0].get("longShortRatio")) if ratio else None,"data_gaps":"Unavailable fields are null, never fabricated"}
-    raise HTTPException(404,"Unknown engine. Available: technical, order-flow, liquidity, pre-explosion, structure, smart-money, regime, backtest, explain, whales, derivatives")
+    raise HTTPException(404,"Unknown engine. Available: technical, order-flow, orderbook, liquidity, pre-explosion, structure, smart-money, volume-anomaly, volatility-compression, breakout, fibonacci, momentum, regime, backtest, explain, whales, derivatives")
 
 @app.get("/api/v1/intelligence/multi-timeframe")
 async def multi_timeframe(symbol:str="BTCUSDT",market:str="spot"):
