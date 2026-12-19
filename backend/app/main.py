@@ -282,20 +282,74 @@ async def risk_plan(entry:float=Query(...,gt=0),stop:float=Query(...,gt=0),risk_
     qty=risk_usd/distance
     return {"entry":entry,"stop":stop,"risk_budget_usd":risk_usd,"risk_per_unit":distance,"position_quantity":qty,"notional_usd":qty*entry,"risk_percent_of_notional":round(risk_usd/(qty*entry)*100,4),"mode":"PAPER_ONLY"}
 
+async def universe_scan(market: str, limit: int):
+    if market not in {"spot","futures"}: raise HTTPException(400,"market must be spot or futures")
+    limit=max(1,min(limit,40))
+    async with httpx.AsyncClient() as c:
+        try:
+            if market=="futures":
+                info=await get_json(c,"https://fapi.binance.com/fapi/v1/exchangeInfo")
+                tickers=await get_json(c,"https://fapi.binance.com/fapi/v1/ticker/24hr")
+                allowed={x["symbol"] for x in info.get("symbols",[]) if x.get("status")=="TRADING" and x.get("quoteAsset")=="USDT" and x.get("contractType")=="PERPETUAL"}
+            else:
+                info=await get_json(c,BINANCE_SPOT[0]+"/api/v3/exchangeInfo")
+                tickers=await get_json(c,BINANCE_SPOT[0]+"/api/v3/ticker/24hr")
+                allowed={x["symbol"] for x in info.get("symbols",[]) if x.get("status")=="TRADING" and x.get("quoteAsset")=="USDT" and x.get("isSpotTradingAllowed",True)}
+            rows=[x for x in tickers if x.get("symbol") in allowed]
+            rows.sort(key=lambda x:num(x.get("quoteVolume")),reverse=True)
+            selected=rows[:limit]; provider="binance"
+        except Exception as e:
+            try:
+                raw=await get_json(c,BYBIT+"/v5/market/tickers",{"category":"linear" if market=="futures" else "spot"})
+                selected=sorted([x for x in raw.get("result",{}).get("list",[]) if x.get("symbol","").endswith("USDT")],key=lambda x:num(x.get("turnover24h")),reverse=True)[:limit]
+                provider="bybit"
+            except Exception as second:
+                raise HTTPException(502,"Exchange universe unavailable from Binance and Bybit: "+str(second)[:160])
+    sem=asyncio.Semaphore(5)
+    async def inspect(item):
+        symbol=item["symbol"]
+        async with sem:
+            try:
+                candles_data,p=await candles(symbol,market,"15m",180)
+                a=analyze(candles_data)
+                return {"symbol":symbol,"last_price":a["last_price"],"change_24h_percent":num(item.get("priceChangePercent")) if provider=="binance" else None,"quote_volume_24h":num(item.get("quoteVolume") or item.get("turnover24h")),"relative_volume":a["relative_volume"],"trend":a["trend"],"score":a["score"],"provider":p}
+            except Exception as e:
+                return {"symbol":symbol,"quote_volume_24h":num(item.get("quoteVolume") or item.get("turnover24h")),"analysis_status":"unavailable","error":str(e)[:100]}
+    results=await asyncio.gather(*(inspect(x) for x in selected))
+    return {"market":market,"universe_size":len(allowed) if provider=="binance" else len(selected),"scanned":len(results),"provider":provider,"results":sorted(results,key=lambda x:x.get("score",-1),reverse=True),"as_of":datetime.now(timezone.utc).isoformat()}
+
 @app.get("/api/v1/intelligence/market-rotation")
 async def market_rotation(market:str="spot",limit:int=20):
-    symbols=["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","ADAUSDT","DOGEUSDT","AVAXUSDT","LINKUSDT","DOTUSDT","LTCUSDT","TRXUSDT"]
-    async def one(sym):
-        try:
-            rows,p=await candles(sym,market,"1h",60); a=analyze(rows); change=(rows[-1]["close"]/rows[-25]["close"]-1)*100
-            return {"symbol":sym,"change_24h_proxy_percent":round(change,3),"relative_volume":a["relative_volume"],"score":a["score"],"provider":p}
-        except Exception:return None
-    vals=await asyncio.gather(*(one(s) for s in symbols[:max(1,min(limit,12))]))
-    return {"market":market,"results":sorted([x for x in vals if x],key=lambda x:x["score"],reverse=True),"note":"24h proxy uses available 1h candles; this is not a full exchange-wide universe scan"}
+    return await universe_scan(market,limit)
 
 @app.get("/api/v1/intelligence/scan-universe")
 async def scan_universe(market:str="spot",interval:str="15m",limit:int=15):
-    return await market_rotation(market,min(limit,12))
+    return await universe_scan(market,limit)
+
+@app.get("/api/v1/intelligence/engines")
+async def engines_registry():
+    active=[
+      ("technical","Technical indicator suite","EMA, SMA, RSI, MACD, ATR, VWAP, Bollinger, Stochastic, ADX, Fibonacci"),
+      ("pre-explosion","Pre-Explosion Radar","Rule-based early setup evidence score"),
+      ("order-flow","Trade Flow / CVD proxy","Public aggregate trades and taker-side delta"),
+      ("orderbook","Order Book Imbalance","Live public depth snapshot"),
+      ("liquidity","Liquidity Intelligence","Order book plus historical volume-by-price buckets"),
+      ("structure","Market Structure","Swing pivots, BOS candidates, FVG"),
+      ("smart-money","Smart Money","Rule-based OB/FVG/equal-high-low approximation"),
+      ("volume-anomaly","Volume Anomaly","Relative volume and z-score"),
+      ("volatility-compression","Volatility Compression","Bollinger width and ATR"),
+      ("breakout","Breakout Detector","Recent range break with volume confirmation"),
+      ("fibonacci","Fibonacci Levels","Rolling 100-candle retracement levels"),
+      ("momentum","Momentum Engine","RSI, MACD, Stochastic, ADX"),
+      ("regime","Market Regime","Trend/range/volatility classification"),
+      ("derivatives","Futures Analytics","Open interest, funding, long/short ratio where available"),
+      ("multi-timeframe","Multi-Timeframe","5m, 15m, 1h, 4h, 1d consensus"),
+      ("backtest","Backtesting","EMA 9/21 simple long-only historical simulation"),
+      ("risk-plan","Risk Calculator","Position size from entry, stop and risk budget"),
+      ("whales","Large Volume Prints","Largest candle-volume proxies, not wallet identification"),
+      ("market-rotation","Market Rotation","Exchange universe ranking and selected-symbol analysis"),
+      ("scan-universe","Global Market Scanner","USDT pairs from exchange metadata and tickers")]
+    return {"implemented_count":len(active),"engines":[{"id":x[0],"name":x[1],"capability":x[2],"status":"implemented"} for x in active],"trading_mode":"PAPER_ONLY","important":"Status means code exists; provider availability is checked per request. Heuristic engines are not calibrated predictive probabilities."}
 
 @app.get("/api/v1/intelligence/whales")
 async def whales(symbol:str="BTCUSDT",market:str="spot"):
