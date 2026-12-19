@@ -1,0 +1,236 @@
+from __future__ import annotations
+import asyncio, math, os, time
+from datetime import datetime, timezone
+from typing import Any
+import httpx
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+
+APP_VERSION = "2.0.0"
+BINANCE_SPOT = ["https://api.binance.com", "https://api1.binance.com", "https://api-gcp.binance.com"]
+BINANCE_FUT = ["https://fapi.binance.com"]
+BYBIT = "https://api.bybit.com"
+app = FastAPI(title="QUANT INTELLIGENCE X API", version=APP_VERSION, description="Public market data analytics. Simulation only.")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
+
+def num(v: Any, default=0.0) -> float:
+    try: return float(v)
+    except (TypeError, ValueError): return default
+
+def interval_bybit(i: str) -> str:
+    return {"1m":"1","3m":"3","5m":"5","15m":"15","30m":"30","1h":"60","2h":"120","4h":"240","6h":"360","12h":"720","1d":"D","1w":"W","1M":"M"}.get(i, "15")
+
+async def get_json(client: httpx.AsyncClient, url: str, params=None):
+    r = await client.get(url, params=params, timeout=12)
+    r.raise_for_status()
+    return r.json()
+
+async def candles(symbol: str, market: str, interval: str, limit: int=300):
+    symbol = symbol.upper().strip()
+    if not symbol.isalnum() or len(symbol) < 5: raise HTTPException(400, "Invalid symbol")
+    if interval not in {"1m","3m","5m","15m","30m","1h","2h","4h","6h","12h","1d","1w","1M"}: raise HTTPException(400, "Unsupported interval")
+    limit=max(50,min(int(limit),1000))
+    errors=[]
+    async with httpx.AsyncClient(headers={"User-Agent":"QuantIntelligenceX/2.0"}) as c:
+        roots = BINANCE_FUT if market == "futures" else BINANCE_SPOT
+        path = "/fapi/v1/klines" if market == "futures" else "/api/v3/klines"
+        for root in roots:
+            try:
+                raw=await get_json(c,root+path,{"symbol":symbol,"interval":interval,"limit":limit})
+                if raw and isinstance(raw,list):
+                    return ([{"time":int(x[0]),"open":num(x[1]),"high":num(x[2]),"low":num(x[3]),"close":num(x[4]),"volume":num(x[5]),"quote_volume":num(x[7]),"trades":int(x[8]),"taker_buy_base":num(x[9]),"taker_buy_quote":num(x[10])} for x in raw], "binance")
+            except Exception as e: errors.append("Binance: "+str(e)[:180])
+        try:
+            category="linear" if market=="futures" else "spot"
+            raw=await get_json(c,BYBIT+"/v5/market/kline",{"category":category,"symbol":symbol,"interval":interval_bybit(interval),"limit":limit})
+            rows=raw.get("result",{}).get("list",[])
+            if raw.get("retCode")==0 and rows:
+                rows=list(reversed(rows))
+                return ([{"time":int(x[0]),"open":num(x[1]),"high":num(x[2]),"low":num(x[3]),"close":num(x[4]),"volume":num(x[5]),"quote_volume":num(x[6]),"trades":0,"taker_buy_base":0.0,"taker_buy_quote":0.0} for x in rows], "bybit")
+            errors.append("Bybit: "+str(raw.get("retMsg","empty response")))
+        except Exception as e: errors.append("Bybit: "+str(e)[:180])
+    raise HTTPException(502, "Market data unavailable from primary Binance and secondary Bybit. "+" | ".join(errors))
+
+def ema(values, period):
+    if not values: return []
+    k=2/(period+1); out=[values[0]]
+    for v in values[1:]: out.append(v*k+out[-1]*(1-k))
+    return out
+
+def sma(values, period):
+    return [sum(values[max(0,i-period+1):i+1])/len(values[max(0,i-period+1):i+1]) for i in range(len(values))]
+
+def rsi(values, period=14):
+    if len(values)<period+1: return None
+    gains=[]; losses=[]
+    for a,b in zip(values[-period-1:-1],values[-period:]):
+        d=b-a; gains.append(max(d,0)); losses.append(max(-d,0))
+    ag=sum(gains)/period; al=sum(losses)/period
+    return 100 if al==0 else round(100-100/(1+ag/al),2)
+
+def analyze(rows):
+    if len(rows)<30: raise HTTPException(422,"At least 30 candles are required for analysis")
+    close=[x["close"] for x in rows]; high=[x["high"] for x in rows]; low=[x["low"] for x in rows]; vol=[x["volume"] for x in rows]
+    e9=ema(close,9); e21=ema(close,21); e50=ema(close,50); e200=ema(close,200)
+    tr=[]
+    for i,x in enumerate(rows):
+        prev=close[i-1] if i else x["close"]
+        tr.append(max(x["high"]-x["low"],abs(x["high"]-prev),abs(x["low"]-prev)))
+    atr=sum(tr[-14:])/14; avgvol=sum(vol[-21:-1])/max(1,len(vol[-21:-1])); rv=vol[-1]/avgvol if avgvol else 0
+    macd_line=[a-b for a,b in zip(ema(close,12),ema(close,26))]; sig=ema(macd_line,9)
+    typical=[(x["high"]+x["low"]+x["close"])/3 for x in rows[-50:]]
+    vwap=sum(p*x["volume"] for p,x in zip(typical,rows[-50:]))/max(sum(x["volume"] for x in rows[-50:]),1e-12)
+    mean=sum(close[-20:])/20; sd=(sum((x-mean)**2 for x in close[-20:])/20)**.5
+    upper=mean+2*sd; lower=mean-2*sd
+    obv=[0]
+    for i in range(1,len(close)): obv.append(obv[-1]+(vol[i] if close[i]>close[i-1] else -vol[i] if close[i]<close[i-1] else 0))
+    delta=sum(x["taker_buy_base"]-(x["volume"]-x["taker_buy_base"]) for x in rows[-20:] if x["taker_buy_base"]>0)
+    recent_hi=max(high[-20:-1]); recent_lo=min(low[-20:-1]); last=close[-1]
+    body=abs(rows[-1]["close"]-rows[-1]["open"]); candle_range=max(rows[-1]["high"]-rows[-1]["low"],1e-12)
+    compression=(upper-lower)/max(mean,1e-12)*100
+    trend="BULLISH" if e9[-1]>e21[-1]>e50[-1] else "BEARISH" if e9[-1]<e21[-1]<e50[-1] else "NEUTRAL"
+    r=rsi(close)
+    macd_hist=macd_line[-1]-sig[-1]
+    # Weighted evidence score is a heuristic, not a calibrated probability.
+    components={"trend":20 if trend=="BULLISH" else 0 if trend=="BEARISH" else 10,"rsi":15 if r is not None and 48<=r<=68 else 8 if r is not None and r<75 else 0,"volume":15 if rv>=1.8 else 8 if rv>=1.2 else 0,"macd":15 if macd_hist>0 else 0,"breakout":15 if last>recent_hi else 0,"compression":10 if compression<4 else 0,"vwap":10 if last>vwap else 0}
+    score=round(sum(components.values()))
+    return {"last_price":last,"rsi_14":r,"ema_9":round(e9[-1],8),"ema_21":round(e21[-1],8),"ema_50":round(e50[-1],8),"ema_200":round(e200[-1],8),"macd":{"line":round(macd_line[-1],8),"signal":round(sig[-1],8),"histogram":round(macd_hist,8)},"atr_14":round(atr,8),"atr_percent":round(atr/max(last,1e-12)*100,4),"vwap":round(vwap,8),"bollinger":{"middle":mean,"upper":upper,"lower":lower,"width_percent":round(compression,4)},"relative_volume":round(rv,3),"obv":round(obv[-1],4),"taker_delta_base":round(delta,6) if delta else None,"trend":trend,"score":score,"score_type":"heuristic_evidence_score_not_probability","score_components":components,"recent_resistance":recent_hi,"recent_support":recent_lo,"breakout_up":last>recent_hi,"breakout_down":last<recent_lo,"candle_body_ratio":round(body/candle_range,3),"candle_time":rows[-1]["time"]}
+
+def structure(rows):
+    hi=[x["high"] for x in rows]; lo=[x["low"] for x in rows]; cl=[x["close"] for x in rows]
+    pivh=[]; pivl=[]
+    for i in range(2,len(rows)-2):
+        if hi[i]>=max(hi[i-2:i+3]): pivh.append({"index":i,"price":hi[i]})
+        if lo[i]<=min(lo[i-2:i+3]): pivl.append({"index":i,"price":lo[i]})
+    last=cl[-1]; rh=max(hi[-30:-1]); rl=min(lo[-30:-1])
+    gaps=[]
+    for i in range(2,len(rows)):
+        if lo[i]>hi[i-2]: gaps.append({"type":"BULLISH_FVG","low":hi[i-2],"high":lo[i],"candle_index":i})
+        if hi[i]<lo[i-2]: gaps.append({"type":"BEARISH_FVG","low":hi[i],"high":lo[i-2],"candle_index":i})
+    blocks=[]
+    for i in range(max(1,len(rows)-25),len(rows)-1):
+        nxt=rows[i+1]
+        if rows[i]["close"]<rows[i]["open"] and nxt["close"]>rows[i]["high"]: blocks.append({"type":"BULLISH_ORDER_BLOCK","low":rows[i]["low"],"high":rows[i]["high"],"candle_index":i})
+        if rows[i]["close"]>rows[i]["open"] and nxt["close"]<rows[i]["low"]: blocks.append({"type":"BEARISH_ORDER_BLOCK","low":rows[i]["low"],"high":rows[i]["high"],"candle_index":i})
+    equal_hi=[p for p in pivh[-10:] if abs(p["price"]-last)/max(last,1e-12)<0.003]
+    equal_lo=[p for p in pivl[-10:] if abs(p["price"]-last)/max(last,1e-12)<0.003]
+    return {"structure":"BULLISH_BOS" if last>rh else "BEARISH_BOS" if last<rl else "RANGE_OR_UNCONFIRMED","recent_swing_highs":pivh[-8:],"recent_swing_lows":pivl[-8:],"recent_fair_value_gaps":gaps[-15:],"order_blocks":blocks[-10:],"equal_high_candidates":equal_hi,"equal_low_candidates":equal_lo,"resistance":rh,"support":rl,"method":"OHLCV rule-based approximation; not institutional order-flow data"}
+
+async def ticker(symbol, market):
+    async with httpx.AsyncClient() as c:
+        errors=[]
+        roots=BINANCE_FUT if market=="futures" else BINANCE_SPOT
+        path="/fapi/v1/ticker/price" if market=="futures" else "/api/v3/ticker/price"
+        for root in roots:
+            try:
+                d=await get_json(c,root+path,{"symbol":symbol})
+                return {"symbol":symbol,"price":num(d["price"]),"provider":"binance","market":market}
+            except Exception as e: errors.append(str(e)[:120])
+        try:
+            d=await get_json(c,BYBIT+"/v5/market/tickers",{"category":"linear" if market=="futures" else "spot","symbol":symbol})
+            item=d["result"]["list"][0]
+            if d.get("retCode")==0:return {"symbol":symbol,"price":num(item["lastPrice"]),"provider":"bybit","market":market}
+        except Exception as e: errors.append(str(e)[:120])
+    raise HTTPException(502,"Ticker unavailable from Binance and Bybit: "+"; ".join(errors))
+
+@app.get("/")
+async def root(): return {"service":"QUANT INTELLIGENCE X API","version":APP_VERSION,"docs":"/docs","health":"/api/v1/health"}
+@app.get("/api/v1/health")
+async def health():
+    return {"status":"ok","version":APP_VERSION,"timestamp":datetime.now(timezone.utc).isoformat(),"providers":{"primary":"Binance public market data","secondary":"Bybit V5 public market data"},"trading_mode":"PAPER_ONLY"}
+@app.get("/api/v1/markets/klines")
+async def market_klines(symbol:str="BTCUSDT",market:str="spot",interval:str="15m",limit:int=120):
+    if market not in {"spot","futures"}: raise HTTPException(400,"market must be spot or futures")
+    rows,provider=await candles(symbol,market,interval,limit)
+    return rows
+@app.get("/api/v1/markets/ticker")
+async def market_ticker(symbol:str="BTCUSDT",market:str="spot"):
+    if market not in {"spot","futures"}: raise HTTPException(400,"market must be spot or futures")
+    return await ticker(symbol,market)
+
+@app.get("/api/v1/intelligence/{engine}")
+async def intelligence(engine:str,symbol:str="BTCUSDT",market:str="spot",interval:str="15m",limit:int=300):
+    if market not in {"spot","futures"}: raise HTTPException(400,"market must be spot or futures")
+    rows,provider=await candles(symbol,market,interval,limit)
+    a=analyze(rows); s=structure(rows)
+    base={"symbol":symbol.upper(),"market":market,"interval":interval,"provider":provider,"as_of":datetime.now(timezone.utc).isoformat(),"candles_used":len(rows)}
+    if engine=="technical": return {**base,**a}
+    if engine in {"structure","smart-money"}: return {**base,**s}
+    if engine=="order-flow":
+        buys=sum(x["taker_buy_base"] for x in rows[-50:]); total=sum(x["volume"] for x in rows[-50:])
+        return {**base,"taker_buy_base":buys if buys else None,"estimated_sell_base":max(0,total-buys) if buys else None,"buy_share_percent":round(buys/total*100,2) if buys else None,"volume_delta":round(2*buys-total,6) if buys else None,"data_quality":"Binance kline taker volume; Bybit fallback lacks taker-side split"}
+    if engine=="liquidity":
+        bins={}
+        lo=min(x["low"] for x in rows[-100:]); hi=max(x["high"] for x in rows[-100:]); step=(hi-lo)/20 if hi>lo else 1
+        for x in rows[-100:]:
+            k=round((x["close"]-lo)/step) if step else 0; bins[k]=bins.get(k,0)+x["volume"]
+        ranked=sorted([{"price_level":round(lo+k*step,8),"volume":round(v,4)} for k,v in bins.items()],key=lambda z:z["volume"],reverse=True)[:8]
+        return {**base,"high_volume_price_nodes":ranked,"range_high":max(x["high"] for x in rows[-100:]),"range_low":min(x["low"] for x in rows[-100:]),"method":"Close-price volume buckets; not full historical order book"}
+    if engine=="pre-explosion":
+        score=a["score"]; return {**base,**a,"classification":"HIGH_EARLY_SETUP" if score>=75 else "WATCH" if score>=55 else "LOW_EVIDENCE","signals":{"trend":a["trend"],"volume_expansion":a["relative_volume"]>=1.8,"volatility_compression":a["bollinger"]["width_percent"]<4,"breakout_up":a["breakout_up"],"momentum_positive":a["macd"]["histogram"]>0},"caveat":"Heuristic setup score, not a probability or guarantee of future price explosion"}
+    if engine=="regime":
+        regime="TRENDING" if a["trend"]!="NEUTRAL" and a["atr_percent"]>0.5 else "RANGE" if a["bollinger"]["width_percent"]<5 else "HIGH_VOLATILITY"
+        return {**base,"regime":regime,"trend":a["trend"],"atr_percent":a["atr_percent"],"bollinger_width_percent":a["bollinger"]["width_percent"]}
+    if engine=="backtest":
+        fast=ema([x["close"] for x in rows],9); slow=ema([x["close"] for x in rows],21); trades=[]; pos=None
+        for i in range(22,len(rows)):
+            if pos is None and fast[i]>slow[i] and fast[i-1]<=slow[i-1]: pos=(i,rows[i]["close"])
+            elif pos and fast[i]<slow[i] and fast[i-1]>=slow[i-1]:
+                trades.append((rows[i]["close"]-pos[1])/pos[1]*100);pos=None
+        return {**base,"strategy":"EMA 9/21 crossover, long-only, close-to-close, no fees/slippage","closed_trades":len(trades),"win_rate_percent":round(sum(x>0 for x in trades)/len(trades)*100,2) if trades else None,"total_return_percent":round(sum(trades),3),"average_trade_percent":round(sum(trades)/len(trades),3) if trades else None,"trade_returns_percent":[round(x,3) for x in trades]}
+    if engine=="explain":
+        return {**base,"score":a["score"],"classification":"Bullish evidence" if a["trend"]=="BULLISH" and a["score"]>=55 else "Bearish evidence" if a["trend"]=="BEARISH" else "Mixed / insufficient evidence","evidence":a["score_components"],"explanation":"Deterministic explanation from measured OHLCV features. This endpoint does not call a generative AI model."}
+    if engine=="risk-plan":
+        return {"error":"Use /api/v1/intelligence/risk-plan with entry, stop and risk_usd"}
+    if engine=="whales":
+        large=sorted([{"time":x["time"],"price":x["close"],"base_volume":x["volume"],"quote_volume":x["quote_volume"]} for x in rows if x["quote_volume"]>0],key=lambda z:z["quote_volume"],reverse=True)[:10]
+        return {**base,"largest_candles_by_quote_volume":large,"method":"Large candle-volume proxy, not identified whale wallets or individual trade prints"}
+    if engine=="derivatives":
+        if market!="futures": raise HTTPException(400,"Select Futures market to query derivatives metrics")
+        async with httpx.AsyncClient() as c:
+            oi=None; funding=None; ratio=None; source="binance"
+            try:
+                oi=await get_json(c,"https://fapi.binance.com/fapi/v1/openInterest",{"symbol":symbol})
+                funding=await get_json(c,"https://fapi.binance.com/fapi/v1/premiumIndex",{"symbol":symbol})
+                ratio=await get_json(c,"https://fapi.binance.com/futures/data/globalLongShortAccountRatio",{"symbol":symbol,"period":"15m","limit":1})
+            except Exception:
+                source="bybit_fallback"
+                try:
+                    d=await get_json(c,BYBIT+"/v5/market/tickers",{"category":"linear","symbol":symbol}); funding={"lastFundingRate":d["result"]["list"][0].get("fundingRate"),"markPrice":d["result"]["list"][0].get("markPrice")}
+                except Exception: pass
+            return {**base,"derivatives_provider":source,"open_interest":num(oi.get("openInterest")) if oi else None,"funding_rate":num(funding.get("lastFundingRate")) if funding else None,"mark_price":num(funding.get("markPrice")) if funding else None,"global_long_short_ratio":num(ratio[0].get("longShortRatio")) if ratio else None,"data_gaps":"Unavailable fields are null, never fabricated"}
+    raise HTTPException(404,"Unknown engine. Available: technical, order-flow, liquidity, pre-explosion, structure, smart-money, regime, backtest, explain, whales, derivatives")
+
+@app.get("/api/v1/intelligence/multi-timeframe")
+async def multi_timeframe(symbol:str="BTCUSDT",market:str="spot"):
+    out={}
+    for tf in ["5m","15m","1h","4h","1d"]:
+        rows,p=await candles(symbol,market,tf,160); a=analyze(rows)
+        out[tf]={"trend":a["trend"],"score":a["score"],"rsi_14":a["rsi_14"],"provider":p}
+    return {"symbol":symbol,"market":market,"timeframes":out,"consensus":"BULLISH" if sum(x["trend"]=="BULLISH" for x in out.values())>=4 else "BEARISH" if sum(x["trend"]=="BEARISH" for x in out.values())>=4 else "MIXED"}
+
+@app.get("/api/v1/intelligence/risk-plan")
+async def risk_plan(entry:float=Query(...,gt=0),stop:float=Query(...,gt=0),risk_usd:float=Query(25,gt=0)):
+    distance=abs(entry-stop)
+    if distance<=0: raise HTTPException(400,"Entry and stop must differ")
+    qty=risk_usd/distance
+    return {"entry":entry,"stop":stop,"risk_budget_usd":risk_usd,"risk_per_unit":distance,"position_quantity":qty,"notional_usd":qty*entry,"risk_percent_of_notional":round(risk_usd/(qty*entry)*100,4),"mode":"PAPER_ONLY"}
+
+@app.get("/api/v1/intelligence/market-rotation")
+async def market_rotation(market:str="spot",limit:int=20):
+    symbols=["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","ADAUSDT","DOGEUSDT","AVAXUSDT","LINKUSDT","DOTUSDT","LTCUSDT","TRXUSDT"]
+    async def one(sym):
+        try:
+            rows,p=await candles(sym,market,"1h",60); a=analyze(rows); change=(rows[-1]["close"]/rows[-25]["close"]-1)*100
+            return {"symbol":sym,"change_24h_proxy_percent":round(change,3),"relative_volume":a["relative_volume"],"score":a["score"],"provider":p}
+        except Exception:return None
+    vals=await asyncio.gather(*(one(s) for s in symbols[:max(1,min(limit,12))]))
+    return {"market":market,"results":sorted([x for x in vals if x],key=lambda x:x["score"],reverse=True),"note":"24h proxy uses available 1h candles; this is not a full exchange-wide universe scan"}
+
+@app.get("/api/v1/intelligence/scan-universe")
+async def scan_universe(market:str="spot",interval:str="15m",limit:int=15):
+    return await market_rotation(market,min(limit,12))
+
+@app.get("/api/v1/intelligence/whales")
+async def whales(symbol:str="BTCUSDT",market:str="spot"):
+    return await intelligence("whales",symbol,market,"15m",300)
