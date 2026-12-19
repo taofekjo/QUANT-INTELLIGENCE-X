@@ -1,7 +1,7 @@
 name: Verify QUANT INTELLIGENCE X
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/pre-explosion-hunter-only']
   pull_request:
     branches: [main]
 jobs:
