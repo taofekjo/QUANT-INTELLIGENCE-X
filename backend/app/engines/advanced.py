@@ -41,10 +41,43 @@ def backtest(c,fast=9,slow=21,fee_bps=10):
     return {'trades':len(returns),'win_rate_pct':round(len(wins)/len(returns)*100,2) if returns else 0,'net_return_pct':round((equity-1)*100,2),'profit_factor':round(gw/gl,3) if gl else None,'max_drawdown_pct':round(maxdd*100,2),'fees_bps_per_side':fee_bps,'method':'EMA crossover close-to-close; simplified; no slippage; open final position excluded','mode':'PAPER_ONLY'}
 def technical(c):
     close=[x['close'] for x in c];f,s=ema(close,9),ema(close,21)
-    return {'ema_9':f[-1] if f else None,'ema_21':s[-1] if s else None,'rsi_14':rsi(close),'macd':macd(close),'atr_14':atr(c),'bollinger':bollinger(close),'structure':structure(c),'regime':regime(c)}
+    return {'ema_9':f[-1] if f else None,'ema_21':s[-1] if s else None,'rsi_14':rsi(close),'macd':macd(close),'atr_14':atr(c),'bollinger':bollinger(close),'vwap':vwap(c),'obv':obv(c),'volume_profile':volume_profile(c),'stochastic':stochastic(c),'directional_index':directional_index(c),'structure':structure(c),'regime':regime(c)}
 def explain_pre_explosion(result):
     ev=result.get('evidence',{}); positives=[k.replace('_',' ') for k,v in ev.items() if v>=10]; negatives=[k.replace('_',' ') for k,v in ev.items() if v==0]
     return {'summary':f"{result['classification']} research score {result['score']}/100 for {result['symbol']}.",'supporting_evidence':positives,'missing_or_weak_evidence':negatives,'caveat':'This is a deterministic explanation of heuristic inputs, not an AI prediction. Confirm order-book and derivatives context independently.','invalidation':'Reassess if price loses the recent swing support or volume momentum fades.'}
 def whale_prints(trades,minimum_quote=100000):
     big=[t for t in trades if t['quote']>=minimum_quote]
     return {'threshold_quote':minimum_quote,'large_trade_count':len(big),'large_trades':big[:100],'note':'Large public aggregate trades only; this is not wallet identity or on-chain whale tracking.'}
+
+def vwap(c):
+    den=sum(x['volume'] for x in c);num=sum(((x['high']+x['low']+x['close'])/3)*x['volume'] for x in c)
+    return {'vwap':round(num/den,8) if den else None,'last_price':c[-1]['close'] if c else None,'above_vwap':c[-1]['close']>num/den if den else None}
+def obv(c):
+    total=0;series=[]
+    for i,x in enumerate(c):
+        if i and x['close']>c[i-1]['close']:total+=x['volume']
+        elif i and x['close']<c[i-1]['close']:total-=x['volume']
+        series.append(total)
+    return {'obv':round(total,4),'obv_change_20':round(series[-1]-series[-21],4) if len(series)>20 else None}
+def volume_profile(c,bins=24):
+    if not c:return {'poc':None,'bins':[]}
+    lo=min(x['low'] for x in c);hi=max(x['high'] for x in c);step=(hi-lo)/bins if hi>lo else 1
+    levels=[0.0]*bins
+    for x in c:
+        idx=min(bins-1,max(0,int((x['close']-lo)/step)));levels[idx]+=x['volume']
+    best=max(range(bins),key=lambda i:levels[i])
+    return {'poc':round(lo+(best+.5)*step,8),'poc_volume':round(levels[best],4),'bins': [{'price':round(lo+(i+.5)*step,8),'volume':round(v,4)} for i,v in enumerate(levels)]}
+def stochastic(c,p=14):
+    if len(c)<p:return {'k':None,'d':None}
+    vals=[]
+    for i in range(len(c)-p+1,len(c)+1):
+        z=c[i-p:i];high=max(x['high'] for x in z);low=min(x['low'] for x in z);vals.append((c[i-1]['close']-low)/(high-low)*100 if high>low else 50)
+    return {'k':round(vals[-1],2),'d':round(sum(vals[-3:])/min(3,len(vals)),2)}
+def directional_index(c,p=14):
+    if len(c)<p+2:return {'adx':None,'plus_di':None,'minus_di':None}
+    trs=[];plus=[];minus=[]
+    for i in range(1,len(c)):
+        cur,prev=c[i],c[i-1];trs.append(max(cur['high']-cur['low'],abs(cur['high']-prev['close']),abs(cur['low']-prev['close'])))
+        up=cur['high']-prev['high'];down=prev['low']-cur['low'];plus.append(up if up>down and up>0 else 0);minus.append(down if down>up and down>0 else 0)
+    tr=sum(trs[-p:]);pd=sum(plus[-p:]);md=sum(minus[-p:]);pdi=100*pd/tr if tr else 0;mdi=100*md/tr if tr else 0;dx=100*abs(pdi-mdi)/(pdi+mdi) if pdi+mdi else 0
+    return {'adx':round(dx,2),'plus_di':round(pdi,2),'minus_di':round(mdi,2),'note':'Single-window directional index approximation, not Wilder-smoothed ADX.'}
