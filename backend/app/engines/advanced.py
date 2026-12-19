@@ -8,8 +8,12 @@ def liquidity(book):
     bids=book.get('bids',[]); asks=book.get('asks',[]); bv=sum(float(p)*float(q) for p,q in bids); av=sum(float(p)*float(q) for p,q in asks); total=bv+av
     mid=(float(bids[0][0])+float(asks[0][0]))/2 if bids and asks else None
     return {'bid_quote_depth':round(bv,2),'ask_quote_depth':round(av,2),'imbalance':round((bv-av)/total,4) if total else 0,'spread_pct':round((float(asks[0][0])-float(bids[0][0]))/mid*100,5) if mid else None,'largest_bid_wall':max((round(float(p)*float(q),2) for p,q in bids),default=0),'largest_ask_wall':max((round(float(p)*float(q),2) for p,q in asks),default=0)}
-def derivatives(oi,funding):
-    return {'open_interest_contracts':float(oi.get('openInterest',0)),'funding_rate':float(funding.get('lastFundingRate',0)),'next_funding_time':funding.get('nextFundingTime'),'mark_price':float(funding.get('markPrice',0)),'index_price':float(funding.get('indexPrice',0))}
+def derivatives(oi,funding,open_interest_history=None,global_long_short=None,taker_ratio=None):
+    hist=open_interest_history or [];ls=(global_long_short or [None])[-1];taker=(taker_ratio or [None])[-1]
+    change=None
+    if len(hist)>1:
+        first=float(hist[0].get('sumOpenInterest',0));last=float(hist[-1].get('sumOpenInterest',0));change=round((last/first-1)*100,3) if first else None
+    return {'open_interest_contracts':float(oi.get('openInterest',0)),'open_interest_change_30h_pct':change,'funding_rate':float(funding.get('lastFundingRate',0)),'next_funding_time':funding.get('nextFundingTime'),'mark_price':float(funding.get('markPrice',0)),'index_price':float(funding.get('indexPrice',0)),'global_long_short_ratio':float(ls['longShortRatio']) if ls else None,'taker_buy_sell_ratio':float(taker['buySellRatio']) if taker else None,'optional_history_available':bool(hist)}
 def structure(c):
     highs=[x['high'] for x in c[-30:]]; lows=[x['low'] for x in c[-30:]]; hi=max(highs[:-1]); lo=min(lows[:-1]); last=c[-1]['close']; prev=c[-2]['close']
     return {'swing_high_30':hi,'swing_low_30':lo,'break_of_structure':'BULLISH' if last>hi else 'BEARISH' if last<lo else 'NONE','last_close':last,'nearest_resistance':hi,'nearest_support':lo,'range_position':round((last-lo)/(hi-lo),4) if hi>lo else None,'momentum_change':'UP' if last>prev else 'DOWN' if last<prev else 'FLAT'}

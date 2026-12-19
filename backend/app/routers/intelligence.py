@@ -23,7 +23,7 @@ async def liquidity_view(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^
 @router.get('/derivatives')
 async def derivatives_view(symbol:str='BTCUSDT'):
  try:
-  d=await svc.derivatives(symbol.upper());return derivatives(d['open_interest'],d['funding'])
+  d=await svc.derivatives(symbol.upper());return derivatives(d['open_interest'],d['funding'],d.get('open_interest_history'),d.get('global_long_short'),d.get('taker_ratio'))
  except Exception as e:raise fail(e)
 @router.get('/structure')
 async def structure_view(symbol:str='BTCUSDT',market:str=Query('spot',pattern='^(spot|futures)$'),interval:str='1h'):

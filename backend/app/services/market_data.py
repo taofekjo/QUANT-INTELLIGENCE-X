@@ -18,9 +18,11 @@ class MarketData:
   rows=await self.get(self.base(m)+p,{'symbol':s,'limit':limit})
   return [{'price':float(x['p']),'qty':float(x['q']),'quote':float(x['p'])*float(x['q']),'buyer_is_maker':bool(x['m']),'time':x['T']} for x in rows]
  async def derivatives(self,s):
-  oi=await self.get(self.base('futures')+'/fapi/v1/openInterest',{'symbol':s})
-  funding=await self.get(self.base('futures')+'/fapi/v1/premiumIndex',{'symbol':s})
-  return {'open_interest':oi,'funding':funding}
+  base=self.base('futures');oi=await self.get(base+'/fapi/v1/openInterest',{'symbol':s});funding=await self.get(base+'/fapi/v1/premiumIndex',{'symbol':s});extra={}
+  for key,path in [('open_interest_history','/futures/data/openInterestHist'),('global_long_short','/futures/data/globalLongShortAccountRatio'),('taker_ratio','/futures/data/takerlongshortRatio')]:
+   try:extra[key]=await self.get(base+path,{'symbol':s,'period':'1h','limit':30})
+   except Exception:extra[key]=None
+  return {'open_interest':oi,'funding':funding,**extra}
  async def exchange_symbols(self,m):
   p='/fapi/v1/exchangeInfo' if m=='futures' else '/api/v3/exchangeInfo'
   d=await self.get(self.base(m)+p,{})
