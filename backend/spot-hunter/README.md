@@ -43,7 +43,7 @@ The caller supplies candle arrays in dict or Binance kline-array format. The pub
 
 Entry zone, ATR stop and three R-multiple targets are estimates. Refresh the analysis with each new closed candle. Track target progress from observed prices; never interpret the score as a win-rate.
 
-## Run the isolated API service\n\nFrom the repository's `backend/` directory:\n\n```bash\npython -m pip install -r requirements.txt\nuvicorn app.spot_hunter.api:app --host 0.0.0.0 --port 8000\n```\n\nEndpoints: `GET /health`, `GET /config`, `POST /api/spot-hunter/scan`, and `POST /api/spot-hunter/track/{symbol}`. The scanner runs on demand; target tracking is in-memory for this first engine release and resets when the process restarts.\n\n## Tests
+## Run the isolated API service\n\nFrom the repository's `backend/` directory:\n\n```bash\npython -m pip install -r requirements.txt\nuvicorn app.spot_hunter.api:app --host 0.0.0.0 --port 8000\n```\n\nEndpoints: `GET /health`, `GET /config`, `GET /api/spot-hunter/results`, `POST /api/spot-hunter/scan`, and `POST /api/spot-hunter/track/{symbol}`. On service startup, the scanner begins a bounded 60-second cycle over up to 30 liquid Spot/USDT pairs. Target tracking and the latest scan snapshot are in-memory for this first engine release and reset when the process restarts.\n\n## Tests
 From `backend/`:
 ```bash
 python -m pip install -r requirements.txt pytest
