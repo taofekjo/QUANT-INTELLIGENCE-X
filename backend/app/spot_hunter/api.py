@@ -4,6 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .scanner import SpotUniverseScanner
@@ -30,6 +31,7 @@ app = FastAPI(
     description="Binance Spot opportunity scanner. Public market data only; paper analysis only.",
     lifespan=lifespan,
 )
+app.add_middleware(CORSMiddleware, allow_origins=["https://spot-hunter-pro-app.onrender.com"], allow_credentials=False, allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["*"])
 
 
 class TrackPrice(BaseModel):
