@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+import pytest
+
+from app.spot_hunter import Candle, EngineConfig, SignalStatus, SpotHunterEngine
+
+
+def candles(n=100, trend=True):
+    rows = []
+    price = 100.0
+    for i in range(n):
+        previous = price
+        price = previous * (1.002 if trend else 0.999)
+        rows.append({"timestamp": i * 60_000, "open": previous, "high": max(previous, price)*1.002,
+                     "low": min(previous, price)*0.998, "close": price, "volume": 1000 + i*3})
+    return rows
+
+
+def test_engine_is_spot_paper_only():
+    with pytest.raises(ValueError):
+        EngineConfig(market_type="FUTURES")
+    with pytest.raises(ValueError):
+        EngineConfig(execution_mode="LIVE")
+
+
+def test_candle_validation_rejects_bad_ohlc():
+    with pytest.raises(ValueError):
+        Candle.from_value({"timestamp": 1, "open": 10, "high": 9, "low": 8, "close": 9, "volume": 1})
+
+
+def test_analyze_returns_structured_signal():
+    data = {tf: candles() for tf in ("1m", "5m", "15m", "1h", "4h", "1d")}
+    signal = SpotHunterEngine().analyze("BTCUSDT", data, spread_pct=0.05, quote_volume_24h=10_000_000)
+    assert signal.market_type == "SPOT"
+    assert signal.paper_only is True
+    assert 0 <= signal.score <= 100
+    assert set(signal.school_scores) == {"wyckoff", "smc", "ict", "classical"}
+    assert signal.status in set(SignalStatus)
+
+
+def test_tracker_never_claims_execution():
+    engine = SpotHunterEngine()
+    assert engine.update_tracking("BTCUSDT", 100)["tracked"] is False
+
+
+def test_symbol_must_be_spot_usdt():
+    with pytest.raises(ValueError):
+        SpotHunterEngine().analyze("BTCUSDT-PERP", {"15m": candles()})
