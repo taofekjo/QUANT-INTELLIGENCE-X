@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +11,8 @@ from pydantic import BaseModel, Field
 from .scanner import SpotUniverseScanner
 
 scanner = SpotUniverseScanner()
+_monitor_state: dict[str, dict] = {}
+_monitor_events: list[dict] = []
 
 
 @asynccontextmanager
@@ -82,17 +85,17 @@ async def scan_now():
 
 @app.get("/api/spot-hunter/monitor")
 async def monitoring_room():
-    """Live read-only target/stop monitoring using one public ticker snapshot."""
+    """Read-only live target/stop monitoring with per-process price history."""
     latest = scanner.latest_result or {}
     signals = (latest.get("signals") or [])[:30]
     try:
         ticker_rows = await scanner.provider.tickers_24h()
         ticker_map = {row.get("symbol"): row for row in ticker_rows}
-    except Exception as exc:
-        ticker_map = {}
-        ticker_error = type(exc).__name__
-    else:
         ticker_error = None
+    except Exception as exc:
+        ticker_map, ticker_error = {}, type(exc).__name__
+
+    now = datetime.now(timezone.utc).isoformat()
     rows = []
     for signal in signals:
         symbol = signal["symbol"]
@@ -104,28 +107,63 @@ async def monitoring_room():
             continue
         price = float(ticker.get("lastPrice", signal.get("price", 0)) or 0)
         entry = signal.get("entry_zone") or {}
-        entry_low = entry.get("low")
+        low, high = entry.get("low"), entry.get("high")
         targets = signal.get("targets") or []
         stop = signal.get("stop_loss")
-        final_target = float(targets[-1]["price"]) if targets else None
+        reached = [int(x.get("number", i + 1)) for i, x in enumerate(targets)
+                   if price >= float(x["price"])]
+        if stop is not None and price <= float(stop):
+            status = "STOP_TOUCHED"
+        elif len(reached) >= 3:
+            status = "TARGET_3_REACHED"
+        elif len(reached) == 2:
+            status = "TARGET_2_REACHED"
+        elif len(reached) == 1:
+            status = "TARGET_1_REACHED"
+        elif low is not None and high is not None and float(low) <= price <= float(high):
+            status = "ENTRY_ZONE"
+        else:
+            status = signal.get("status", "WATCH")
+
+        state = _monitor_state.setdefault(symbol, {
+            "first_seen_at": now, "history": [], "status": None, "high_water": price,
+            "low_water": price, "events": [],
+        })
+        state["high_water"] = max(float(state["high_water"]), price)
+        state["low_water"] = min(float(state["low_water"]), price)
+        history = state["history"]
+        history.append({"time": now, "price": price})
+        del history[:-120]
+        previous = state.get("status")
+        if previous != status:
+            event = {"symbol": symbol, "from": previous, "to": status, "price": price, "time": now}
+            state["events"].append(event)
+            del state["events"][:-30]
+            _monitor_events.append(event)
+            del _monitor_events[:-100]
+        state["status"] = status
+
         first_target = float(targets[0]["price"]) if targets else None
-        progress = 0.0
-        if entry_low and final_target and final_target > float(entry_low):
-            progress = max(0.0, min(100.0, (price-float(entry_low))/(final_target-float(entry_low))*100))
+        final_target = float(targets[-1]["price"]) if targets else None
+        anchor = float(low if low is not None else signal.get("price", price))
+        progress = ((price - anchor) / max(final_target - anchor, 1e-12) * 100.0
+                    if final_target is not None else 0.0)
         rows.append({
             "symbol": symbol, "price": price, "reference_price": signal.get("price"),
             "change_24h_pct": float(ticker.get("priceChangePercent", 0) or 0),
-            "progress_pct": round(progress, 2), "first_target": first_target,
-            "final_target": final_target,
+            "progress_pct": round(max(-100.0, min(150.0, progress)), 2),
+            "first_target": first_target, "final_target": final_target,
             "distance_to_target_pct": round((first_target-price)/price*100, 3) if first_target and price else None,
             "distance_to_stop_pct": round((price-float(stop))/price*100, 3) if stop and price else None,
-            "targets_reached": [int(x.get("number", i+1)) for i,x in enumerate(targets) if price >= float(x["price"])],
-            "status": "STOP_TOUCHED" if stop and price <= float(stop) else "TARGET_REACHED" if targets and price >= float(targets[0]["price"]) else signal.get("status", "WATCH"),
-            "score": signal.get("score", 0), "grade": signal.get("grade", "WATCH"),
-            "entry_zone": entry, "stop_loss": stop, "targets": targets,
-            "updated_at": latest.get("timestamp"), "paper_only": True,
+            "targets_reached": reached, "status": status, "score": signal.get("score", 0),
+            "grade": signal.get("grade", "WATCH"), "entry_zone": entry, "stop_loss": stop,
+            "targets": targets, "updated_at": now, "first_seen_at": state["first_seen_at"],
+            "high_water": state["high_water"], "low_water": state["low_water"],
+            "price_history": list(history), "state_events": list(state["events"]),
+            "paper_only": True,
         })
-    return {"timestamp": latest.get("timestamp"), "count": len(rows), "items": rows,
+    return {"timestamp": now, "count": len(rows), "items": rows,
+            "events": list(_monitor_events[-50:]), "history_persistence": "PROCESS_MEMORY_ONLY",
             "market_type": "SPOT", "execution_mode": "PAPER", "live_execution_enabled": False}
 
 
