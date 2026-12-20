@@ -181,3 +181,79 @@
 .monitor-history svg{display:block;width:100%;height:35px;color:#24d991;overflow:visible}
 .monitor-events{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
 .monitor-events span{font-size:8px;color:#d9c36b;background:#5b4b1828;border:1px solid #635528;border-radius:5px;padding:4px 6px}
+
+/* Pixel-reference alignment pass — SPOT HUNTER PRO */
+.app-shell{background:radial-gradient(ellipse at 48% -18%,#10283a 0,transparent 48%),#020912;color:#edf5fb}
+.app-shell .page{max-width:1680px;padding:10px 13px 18px}
+.topbar{min-height:82px;padding:9px 24px;background:linear-gradient(100deg,#030b13,#071521 55%,#030a12);border-bottom:1px solid #153346;gap:15px}
+.top-left{min-width:365px}
+.top-brand-mark{width:54px;height:54px;border:3px solid #08ed7c;box-shadow:0 0 18px #08ed7c55}
+.top-brand-mark svg{width:31px;height:31px}
+.top-brand-name{font-size:24px;letter-spacing:-.04em}
+.top-brand-name small{font-size:10px;letter-spacing:.02em}
+.top-nav{background:#07131e;border:1px solid #183346;border-radius:13px;padding:5px;gap:2px}
+.top-nav button{font-size:12px;padding:12px 11px;color:#d4e0e9}
+.top-nav button.active{background:linear-gradient(135deg,#075637,#07804a);color:#fff;border-color:#05e77b;box-shadow:0 0 15px #08e77b25}
+.top-right .feed{display:flex;align-items:center;color:#15e985;font-size:11px;border:1px solid #087746;border-radius:22px;padding:9px 13px;background:#06251b}
+.top-right .feed i{width:7px;height:7px;border-radius:50%;background:#12ec82;box-shadow:0 0 8px #12ec82}
+.top-right .lang{border-color:#24445a;background:#0b1b29;color:#d9e8f0}
+.top-right .user-badge{display:none}
+.overview-toolbar{display:none!important}
+.spot-dashboard{gap:12px}
+.spot-kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.spot-kpi{min-height:92px;padding:13px 17px;border-color:#21445a;border-radius:13px;background:linear-gradient(145deg,#0b1d29,#06131d);box-shadow:inset 0 0 22px #0a8b5c0b}
+.spot-kpi small{font-size:11px;color:#d4e1e9}
+.spot-kpi>b{font-size:31px;color:#f0f6fb}
+.spot-kpi>b.green{color:#18eb89}.spot-kpi>b.gold{color:#f4c84d}
+.spot-kpi>svg{width:31px;height:31px;color:#0fe77e}
+.spot-main-grid{grid-template-columns:minmax(245px,.85fr) minmax(560px,3.2fr) minmax(250px,.95fr);gap:13px}
+.spot-engine-card,.spot-subcard,.spot-center .chart-panel{border-color:#1b4055;border-radius:13px;background:linear-gradient(145deg,#071824,#06111b);box-shadow:0 10px 30px #0004}
+.spot-engine-card{padding:16px}
+.spot-card-title{font-size:13px;color:#eff6fb}
+.spot-card-title svg{color:#12e984}
+.engine-gauge{width:126px;height:126px;margin:16px auto 9px;background:conic-gradient(#10e985 0 82%,#132b39 82% 100%);box-shadow:0 0 28px #08df7a25}
+.engine-gauge.healthy{background:conic-gradient(#10e985 0 88%,#132b39 88% 100%)}
+.engine-gauge:before{background:#061722}
+.engine-state{font-size:18px;color:#16ed8b}
+.engine-check{font-size:11px;padding:10px 1px;border-color:#102c3b}
+.paper-mode-box{background:#06131e;border-color:#17374a}
+.engine-stats{margin:12px 0}
+.engine-stats>div{padding:8px 0;border-color:#153346}
+.engine-stats small{font-size:9px}.engine-stats b{font-size:13px}
+.spot-stop{background:linear-gradient(100deg,#075e3d,#0abf70);border-color:#0ce987;font-size:12px}
+.spot-center{gap:12px}
+.spot-chart-row{display:grid;grid-template-columns:minmax(0,2.25fr) minmax(205px,.9fr);gap:10px;min-width:0;align-items:stretch}
+.spot-chart-analysis{display:grid;grid-template-rows:1fr auto;gap:10px;min-width:0}
+.spot-chart-analysis .spot-subcard{padding:12px}
+.spot-center .chart-panel{padding:14px}
+.spot-center .chart-panel .panel-head{font-size:14px}
+.spot-center .price-chart{height:270px;background:repeating-linear-gradient(0deg,transparent 0 42px,#193041 43px 44px),repeating-linear-gradient(90deg,transparent 0 82px,#122838 83px 84px);border-color:#17384b}
+.spot-center .chart-controls button{padding:7px 12px;font-size:11px}
+.school-line{font-size:11px;padding:11px 0;border-color:#153244}
+.school-line b{font-size:10px}
+.confluence-ring{width:116px;height:116px;margin:16px auto 10px;background:conic-gradient(#11e987 calc(var(--score)*1%),#183345 0);box-shadow:0 0 20px #08d8781a}
+.confluence-ring:before{background:#071722}
+.ring-caption{font-size:8px}
+.spot-right{display:grid;grid-template-columns:1fr;align-content:start}
+.spot-right .spot-subcard{padding:15px}
+.spot-opportunity{padding:13px 2px;border-color:#153244}
+.coin-dot{width:30px;height:30px;font-size:13px;background:#0b2935}
+.op-symbol{font-size:12px}.op-symbol small{font-size:9px}
+.spot-opportunity>b{font-size:13px;background:#063c2a;padding:4px 7px;border-radius:12px}
+.spot-opportunity>svg{transform:none}
+.spot-lower-grid{grid-template-columns:1fr 1.12fr;gap:12px}
+.spot-lower-grid .spot-subcard{padding:15px}
+.stage-track{padding:20px 0 7px}
+.stage i{width:29px;height:29px;font-size:11px}
+.stage small{font-size:9px}
+.plan-symbol{font-size:17px}
+.plan-levels>div{padding:10px}
+.plan-levels small{font-size:8px}.plan-levels b{font-size:12px}
+.spot-bottom-grid{grid-template-columns:1.1fr .9fr;gap:12px}
+.market-map-card .market-donut{width:154px;height:154px}
+.market-map-card .market-donut>div{width:112px;height:112px}
+.spot-activity{border-color:#18394d;background:#071722;padding:12px 15px;font-size:10px}
+.spot-activity>span{font-size:11px}
+@media(max-width:1350px){.top-left{min-width:290px}.top-brand-name{font-size:20px}.top-nav button{padding:10px 8px;font-size:10px}.spot-main-grid{grid-template-columns:230px minmax(0,1fr)}.spot-right{grid-column:1/-1;grid-template-columns:1fr}.spot-right .spot-subcard{max-width:none}.spot-opportunity{display:inline-flex;width:32.5%;padding:9px}.spot-chart-row{grid-template-columns:minmax(0,2fr) minmax(190px,.9fr)}}
+@media(max-width:900px){.topbar{padding:9px 12px}.top-left{min-width:0}.top-nav{order:3;flex-basis:100%}.spot-main-grid{grid-template-columns:1fr}.spot-engine-card{order:3}.spot-center{order:1}.spot-right{order:2;grid-column:auto;grid-template-columns:1fr}.spot-opportunity{width:100%}.spot-chart-row{grid-template-columns:1fr}.spot-chart-analysis{grid-template-columns:1fr 1fr;grid-template-rows:auto}.spot-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.spot-lower-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){.top-brand-name{font-size:15px}.top-brand-mark{width:39px;height:39px}.top-brand-mark svg{width:23px}.top-brand-name small{font-size:7px}.top-right .feed{display:none}.spot-kpis{gap:7px}.spot-kpi{min-height:75px;padding:10px}.spot-kpi small{font-size:8px}.spot-kpi>b{font-size:24px}.spot-chart-analysis,.spot-lower-grid,.spot-bottom-grid{grid-template-columns:1fr}.spot-center .price-chart{height:210px}.spot-activity{flex-wrap:wrap}}
