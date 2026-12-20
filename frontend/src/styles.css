@@ -159,3 +159,19 @@
 .liquidity-levels span{display:flex;align-items:center;gap:6px}.liquidity-levels b{color:#e1e9ef;font-variant-numeric:tabular-nums}
 .liquidity-levels i{width:7px;height:7px;border-radius:50%}.liq-resistance{background:#e5bd56}.liq-support{background:#17d98a}
 .liquidity-levels>small{color:#647a8d;font-size:7px}
+
+
+.monitor-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+.monitor-card{min-width:0;background:linear-gradient(145deg,#101d29,#0a131d);border:1px solid #24394b;border-radius:11px;padding:15px;cursor:pointer;transition:border-color .2s,transform .2s}
+.monitor-card:hover{border-color:#c5a64e;transform:translateY(-2px)}
+.monitor-top,.monitor-price,.monitor-progress-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.monitor-top>div{display:grid;gap:4px}.monitor-top>div>b{font-size:15px;color:#eaf1f7}.monitor-top>div>small{font-size:9px;color:#a7b8c7;letter-spacing:.07em}
+.monitor-top>strong{font-size:17px;color:#e5c75d}.monitor-top>strong small{font-size:9px;color:#72869a}
+.monitor-price{margin:17px 0 14px}.monitor-price>b{font-size:21px;color:#f3f6f8;font-variant-numeric:tabular-nums}.monitor-price>span{font-size:10px;font-weight:700}
+.monitor-progress-head{font-size:9px;color:#8ea1b3;letter-spacing:.04em}.monitor-progress-head>b{color:#d8e2eb;font-size:11px}
+.monitor-progress{height:7px;background:#1c2c39;border-radius:20px;overflow:hidden;margin:8px 0 15px}.monitor-progress>i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#0c9d68,#42e3a0);box-shadow:0 0 10px #14c98b55}
+.monitor-levels{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 0;border-top:1px solid #203343;border-bottom:1px solid #203343}
+.monitor-levels>div{display:grid;gap:5px;min-width:0}.monitor-levels small{font-size:8px;color:#7890a4;letter-spacing:.07em}.monitor-levels b{font-size:11px;color:#dce6ee;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.monitor-targets{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.monitor-targets span{font-size:9px;padding:5px 7px;border:1px solid #2b3d4d;border-radius:5px;color:#a7b6c4}.monitor-targets span.reached{border-color:#138b62;background:#0c6b4930;color:#4ee5a5}
+@media(max-width:1050px){.monitor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.monitor-grid{grid-template-columns:1fr}.monitor-card{padding:13px}.monitor-price>b{font-size:19px}}
