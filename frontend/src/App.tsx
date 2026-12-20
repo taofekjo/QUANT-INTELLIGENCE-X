@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import './styles.css';
-const API=(import.meta.env.VITE_API_BASE_URL||'https://spot-hunter-pro-api.onrender.com').replace(/\\/$/,'');
+const API=import.meta.env.VITE_API_BASE_URL||'https://spot-hunter-pro-api.onrender.com';
 type State={status?:string;signals?:any[];last_error?:string;scanned?:number;market_type?:string;execution_mode?:string};
 export default function App(){
  const [health,setHealth]=useState<any>(null); const [data,setData]=useState<State>({}); const [busy,setBusy]=useState(false); const [error,setError]=useState(''); const [lang,setLang]=useState<'en'|'ar'>('ar');
