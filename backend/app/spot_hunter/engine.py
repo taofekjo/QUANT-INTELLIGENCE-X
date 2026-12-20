@@ -4,7 +4,7 @@ from statistics import mean
 from typing import Any
 
 from .indicators import atr, order_book_imbalance
-from .detectors import analyze_accumulation, analyze_demand_quality, analyze_pre_breakout, analyze_regime, analyze_structure
+from .detectors import analyze_accumulation, analyze_demand_quality, analyze_momentum, analyze_pre_breakout, analyze_regime, analyze_structure
 from .models import Candle, EngineConfig, Signal, SignalStatus
 from .schools import analyze_all_schools
 
@@ -60,12 +60,13 @@ class SpotHunterEngine:
             accumulation = analyze_accumulation(candles)
             pre_breakout = analyze_pre_breakout(candles)
             demand = analyze_demand_quality(candles, order_book if tf == '15m' else None)
+            momentum = analyze_momentum(candles)
             regime = analyze_regime(candles)
             school_composite = sum(scores[k] * SCHOOL_WEIGHTS[k] for k in SCHOOL_WEIGHTS)
-            detector_composite = structure['score'] * 0.30 + accumulation['score'] * 0.25 + pre_breakout['score'] * 0.25 + demand['score'] * 0.20
+            detector_composite = structure['score'] * 0.25 + accumulation['score'] * 0.20 + pre_breakout['score'] * 0.20 + demand['score'] * 0.15 + momentum['score'] * 0.20
             timeframe_scores[tf] = school_composite * 0.70 + detector_composite * 0.30
-            detector_diagnostics[tf] = {'structure': structure, 'accumulation': accumulation, 'pre_breakout': pre_breakout, 'demand': demand, 'regime': regime}
-            for detector_name, detector in (('structure', structure), ('accumulation', accumulation), ('pre_breakout', pre_breakout), ('demand', demand)):
+            detector_diagnostics[tf] = {'structure': structure, 'accumulation': accumulation, 'pre_breakout': pre_breakout, 'demand': demand, 'momentum': momentum, 'regime': regime}
+            for detector_name, detector in (('structure', structure), ('accumulation', accumulation), ('pre_breakout', pre_breakout), ('demand', demand), ('momentum', momentum)):
                 reasons.extend(f'{tf} [{detector_name}]: {item}' for item in detector.get('events', []))
             for school, value in scores.items():
                 school_samples[school].append(value)
@@ -96,7 +97,7 @@ class SpotHunterEngine:
         valid_detector_rows = {
             name: [float(row[name]["score"]) for row in detector_diagnostics.values()
                    if row.get(name, {}).get("valid") and row[name].get("score") is not None]
-            for name in ("structure", "accumulation", "pre_breakout", "demand")
+            for name in ("structure", "accumulation", "pre_breakout", "demand", "momentum")
         }
         detector_averages = {
             name: mean(values) if values else 0.0
@@ -234,7 +235,7 @@ class SpotHunterEngine:
                     "required_coil_timeframes": 2,
                     "confirmed": pre_explosion,
                 },
-                "engine_version": "2.1.0",
+                "engine_version": "2.2.0",
             },
         )
 
