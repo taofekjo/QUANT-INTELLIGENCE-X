@@ -1,16 +1,35 @@
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from .scanner import SpotUniverseScanner
 
+scanner = SpotUniverseScanner()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(scanner.run_forever(interval_seconds=60))
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
 app = FastAPI(
     title="Spot Hunter Pro",
     version="1.0.0",
     description="Binance Spot opportunity scanner. Public market data only; paper analysis only.",
+    lifespan=lifespan,
 )
-scanner = SpotUniverseScanner()
 
 
 class TrackPrice(BaseModel):
@@ -23,6 +42,7 @@ async def health():
         "status": "ok", "service": "spot-hunter-pro",
         "exchange": "BINANCE", "market_type": "SPOT",
         "execution_mode": "PAPER", "live_execution_enabled": False,
+        "scanner_running": scanner.is_running,
     }
 
 
@@ -34,15 +54,27 @@ async def config():
         "execution_mode": cfg.execution_mode, "timeframes": list(cfg.timeframes),
         "minimum_signal_score": cfg.min_score,
         "minimum_timeframe_alignment": cfg.min_timeframe_alignment,
+        "scan_interval_seconds": 60, "max_symbols_per_cycle": scanner.max_symbols,
         "live_execution_enabled": False,
     }
 
 
+@app.get("/api/spot-hunter/results")
+async def latest_results():
+    if scanner.latest_result is None:
+        return {"status": "SCANNING", "last_error": scanner.last_error, "signals": []}
+    return scanner.latest_result
+
+
 @app.post("/api/spot-hunter/scan")
-async def scan():
+async def scan_now():
     try:
-        return await scanner.scan_once()
+        result = await scanner.scan_once()
+        scanner.latest_result = result
+        scanner.last_error = None
+        return result
     except Exception as exc:
+        scanner.last_error = type(exc).__name__
         raise HTTPException(status_code=502, detail=f"Public Spot scan failed: {type(exc).__name__}") from exc
 
 
