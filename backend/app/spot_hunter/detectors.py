@@ -204,3 +204,47 @@ def analyze_regime(rows: list[Candle]) -> dict[str, Any]:
     if vr > 1.8:
         regime = "HIGH_VOLATILITY"
     return {"regime": regime, "trend_strength": trend, "volatility_ratio": vr}
+
+
+def analyze_momentum(rows: list[Candle]) -> dict[str, Any]:
+    """Momentum quality from RSI, EMA slope, candle returns and relative volume."""
+    if len(rows) < 35:
+        return {"score": 0.0, "events": [], "valid": False}
+    closes = [c.close for c in rows]
+    changes = [closes[i] - closes[i-1] for i in range(1, len(closes))]
+    gains = [max(x, 0.0) for x in changes[-14:]]
+    losses = [max(-x, 0.0) for x in changes[-14:]]
+    avg_gain, avg_loss = mean(gains), mean(losses)
+    rsi = 100.0 if avg_loss == 0 else 100.0 - 100.0 / (1.0 + avg_gain / max(avg_loss, 1e-12))
+    ema_fast = closes[-1]
+    alpha_fast = 2.0 / 10.0
+    for value in closes[-35:-1]:
+        ema_fast = value * alpha_fast + ema_fast * (1.0-alpha_fast)
+    ema_slow = closes[-1]
+    alpha_slow = 2.0 / 22.0
+    for value in closes[-60:-1]:
+        ema_slow = value * alpha_slow + ema_slow * (1.0-alpha_slow)
+    vr = _volume_ratio(rows)
+    score, events = 35.0, []
+    if 52 <= rsi <= 68:
+        score += 20
+        events.append("Bullish RSI momentum without extreme overbought pressure")
+    elif rsi > 72:
+        score -= 12
+        events.append("Momentum is extended; overbought chase risk")
+    elif rsi < 38:
+        score -= 10
+        events.append("Weak RSI momentum")
+    if ema_fast > ema_slow:
+        score += 18
+        events.append("Fast EMA is above slow EMA")
+    else:
+        score -= 8
+    if len(changes) >= 5 and sum(changes[-5:]) > 0:
+        score += 12
+        events.append("Positive five-candle price momentum")
+    if vr is not None and 1.15 <= vr <= 3.5 and changes[-1] > 0:
+        score += 15
+        events.append("Rising price supported by healthy relative volume")
+    return {"score": _clamp(score), "events": events, "rsi_14": round(rsi, 2),
+            "volume_ratio": vr, "ema_fast": ema_fast, "ema_slow": ema_slow, "valid": True}
