@@ -148,7 +148,7 @@ class SpotHunterEngine:
         trailing_stop = stop
         if old and old.get("trailing_stop") is not None:
             trailing_stop = max(float(old["trailing_stop"]), trailing_stop or 0.0)
-        if current_atr and current_atr > 0 and entry_low is not None and high_water > price * 0.995:
+        if current_atr and current_atr > 0 and entry_low is not None and high_water >= entry_low + current_atr:
             candidate = high_water - current_atr * 1.5
             if candidate < price:
                 trailing_stop = max(trailing_stop or 0.0, candidate)
@@ -200,7 +200,7 @@ class SpotHunterEngine:
         state["high_water"] = max(float(state["high_water"]), last_price)
         state["last_price"] = last_price
         atr_value = state.get("atr")
-        if atr_value:
+        if atr_value and state.get("entry") is not None and state["high_water"] >= float(state["entry"]) + float(atr_value):
             candidate = state["high_water"] - float(atr_value) * 1.5
             if candidate < last_price:
                 state["trailing_stop"] = max(float(state.get("trailing_stop") or 0), candidate)
