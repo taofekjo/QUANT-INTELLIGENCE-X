@@ -46,6 +46,7 @@ class SpotHunterEngine:
         reasons: list[str] = []
         warnings: list[str] = []
         directional: dict[str, bool] = {}
+        detector_diagnostics: dict[str, dict[str, Any]] = {}
         price = 0.0
         current_atr = None
 
@@ -55,7 +56,17 @@ class SpotHunterEngine:
                 warnings.append(f"{tf}: insufficient candles ({len(candles)}/{self.config.minimum_candles})")
                 continue
             scores, school_reasons = analyze_all_schools(candles)
-            timeframe_scores[tf] = sum(scores[k] * SCHOOL_WEIGHTS[k] for k in SCHOOL_WEIGHTS)
+            structure = analyze_structure(candles)
+            accumulation = analyze_accumulation(candles)
+            pre_breakout = analyze_pre_breakout(candles)
+            demand = analyze_demand_quality(candles, order_book if tf == '15m' else None)
+            regime = analyze_regime(candles)
+            school_composite = sum(scores[k] * SCHOOL_WEIGHTS[k] for k in SCHOOL_WEIGHTS)
+            detector_composite = structure['score'] * 0.30 + accumulation['score'] * 0.25 + pre_breakout['score'] * 0.25 + demand['score'] * 0.20
+            timeframe_scores[tf] = school_composite * 0.70 + detector_composite * 0.30
+            detector_diagnostics[tf] = {'structure': structure, 'accumulation': accumulation, 'pre_breakout': pre_breakout, 'demand': demand, 'regime': regime}
+            for detector_name, detector in (('structure', structure), ('accumulation', accumulation), ('pre_breakout', pre_breakout), ('demand', demand)):
+                reasons.extend(f'{tf} [{detector_name}]: {item}' for item in detector.get('events', []))
             for school, value in scores.items():
                 school_samples[school].append(value)
             for items in school_reasons.values():
@@ -188,6 +199,8 @@ class SpotHunterEngine:
                 "timeframes_used": list(timeframe_scores),
                 "high_water": high_water, "initial_stop": stop,
                 "paper_trailing_stop": trailing_stop,
+                "detector_diagnostics": detector_diagnostics,
+                "engine_version": "2.0.0",
             },
         )
 
