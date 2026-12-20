@@ -70,20 +70,6 @@ class SpotUniverseScanner:
         finally:
             self.is_running = False
 
-    async def run_forever(self, interval_seconds: int = 60) -> None:
-        """Run bounded Spot scan cycles continuously; never execute trades."""
-        self.is_running = True
-        try:
-            while True:
-                try:
-                    self.latest_result = await self.scan_once()
-                    self.last_error = None
-                except Exception as exc:
-                    self.last_error = type(exc).__name__
-                await asyncio.sleep(max(30, int(interval_seconds)))
-        finally:
-            self.is_running = False
-
     async def scan_once(self) -> dict[str, Any]:
         """One public-data scan cycle. This method cannot place orders."""
         info, tickers = await asyncio.gather(
