@@ -20,7 +20,7 @@ class SpotUniverseScanner:
         self.provider = provider or BinanceSpotPublic()
         self.max_symbols = max(1, min(int(max_symbols), 100))
         self.concurrency = max(1, min(int(concurrency), 8))
-        self.candle_limit = max(60, min(int(candle_limit), 500))
+        self.candle_limit = max(60, min(int(candle_limit), 500))\n        self.latest_result: dict[str, Any] | None = None\n        self.last_error: str | None = None\n        self.is_running = False
 
     async def _scan_symbol(self, symbol: str, ticker: dict[str, Any], semaphore: asyncio.Semaphore):
         async with semaphore:
@@ -53,7 +53,7 @@ class SpotUniverseScanner:
             signal.warnings.extend([f"Partial data: {item}" for item in errors])
         return signal, None
 
-    async def scan_once(self) -> dict[str, Any]:
+    async def run_forever(self, interval_seconds: int = 60) -> None:\n        """Run bounded Spot scan cycles continuously; never execute trades."""\n        self.is_running = True\n        try:\n            while True:\n                try:\n                    self.latest_result = await self.scan_once()\n                    self.last_error = None\n                except Exception as exc:\n                    self.last_error = type(exc).__name__\n                await asyncio.sleep(max(30, int(interval_seconds)))\n        finally:\n            self.is_running = False\n\n    async def scan_once(self) -> dict[str, Any]:
         """One public-data scan cycle. This method cannot place orders."""
         info, tickers = await asyncio.gather(
             self.provider.exchange_info(), self.provider.tickers_24h()
