@@ -59,3 +59,30 @@ def test_tracker_never_claims_execution_without_signal():
 def test_symbol_must_be_spot_usdt():
     with pytest.raises(ValueError):
         SpotHunterEngine().analyze("BTCUSDT-PERP", {"15m": candles()})
+
+
+def test_dedicated_detection_layers_return_diagnostics():
+    from app.spot_hunter.detectors import (
+        analyze_accumulation, analyze_demand_quality, analyze_pre_breakout,
+        analyze_regime, analyze_structure,
+    )
+    rows = [Candle.from_value(x) for x in candles(140)]
+    structure = analyze_structure(rows)
+    accumulation = analyze_accumulation(rows)
+    coil = analyze_pre_breakout(rows)
+    demand = analyze_demand_quality(rows)
+    regime = analyze_regime(rows)
+    assert structure["valid"] and 0 <= structure["score"] <= 100
+    assert accumulation["valid"] and 0 <= accumulation["score"] <= 100
+    assert coil["valid"] and 0 <= coil["score"] <= 100
+    assert demand["valid"] and 0 <= demand["score"] <= 100
+    assert regime["regime"] in {"TRENDING", "RANGING", "HIGH_VOLATILITY"}
+
+
+def test_engine_exposes_detector_diagnostics_not_only_signal_score():
+    data = {tf: candles(140) for tf in ("1m", "5m", "15m", "1h", "4h", "1d")}
+    signal = SpotHunterEngine().analyze("BTCUSDT", data)
+    diagnostics = signal.metadata["detector_diagnostics"]
+    assert "15m" in diagnostics
+    assert {"structure", "accumulation", "pre_breakout", "demand", "regime"} <= set(diagnostics["15m"])
+    assert signal.metadata["engine_version"] == "2.0.0"
