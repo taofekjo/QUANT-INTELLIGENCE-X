@@ -80,6 +80,46 @@ async def scan_now():
         raise HTTPException(status_code=502, detail=f"Public Spot scan failed: {type(exc).__name__}") from exc
 
 
+@app.get("/api/spot-hunter/monitor")
+async def monitoring_room():
+    """Live read-only target/stop monitoring for the latest ranked Spot signals."""
+    latest = scanner.latest_result or {}
+    signals = (latest.get("signals") or [])[:30]
+    async def snapshot(signal):
+        symbol = signal["symbol"]
+        try:
+            ticker = await scanner.provider.ticker_24h(symbol)
+            price = float(ticker.get("lastPrice", signal.get("price", 0)) or 0)
+            entry = signal.get("entry_zone") or {}
+            entry_low = entry.get("low")
+            targets = signal.get("targets") or []
+            stop = signal.get("stop_loss")
+            final_target = float(targets[-1]["price"]) if targets else None
+            first_target = float(targets[0]["price"]) if targets else None
+            progress = 0.0
+            if entry_low and final_target and final_target > float(entry_low):
+                progress = max(0.0, min(100.0, (price-float(entry_low))/(final_target-float(entry_low))*100))
+            return {
+                "symbol": symbol, "price": price, "reference_price": signal.get("price"),
+                "change_24h_pct": float(ticker.get("priceChangePercent", 0) or 0),
+                "progress_pct": round(progress, 2), "first_target": first_target,
+                "final_target": final_target,
+                "distance_to_target_pct": round((first_target-price)/price*100, 3) if first_target and price else None,
+                "distance_to_stop_pct": round((price-float(stop))/price*100, 3) if stop and price else None,
+                "targets_reached": [int(x.get("number", i+1)) for i,x in enumerate(targets) if price >= float(x["price"])],
+                "status": "STOP_TOUCHED" if stop and price <= float(stop) else "TARGET_REACHED" if targets and price >= float(targets[0]["price"]) else signal.get("status", "WATCH"),
+                "score": signal.get("score", 0), "grade": signal.get("grade", "WATCH"),
+                "entry_zone": entry, "stop_loss": stop, "targets": targets,
+                "updated_at": latest.get("timestamp"), "paper_only": True,
+            }
+        except Exception as exc:
+            return {"symbol": symbol, "status": "PRICE_UNAVAILABLE", "error": type(exc).__name__,
+                    "score": signal.get("score", 0), "paper_only": True}
+    rows = await asyncio.gather(*(snapshot(s) for s in signals))
+    return {"timestamp": latest.get("timestamp"), "count": len(rows), "items": rows,
+            "market_type": "SPOT", "execution_mode": "PAPER", "live_execution_enabled": False}
+
+
 @app.post("/api/spot-hunter/track/{symbol}")
 async def track(symbol: str, payload: TrackPrice):
     try:
