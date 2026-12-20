@@ -24,6 +24,8 @@ class SpotUniverseScanner:
         self.latest_result: dict[str, Any] | None = None
         self.last_error: str | None = None
         self.is_running = False
+        self._rotation_cursor = 0
+        self._cycle_number = 0
 
     async def _scan_symbol(self, symbol: str, ticker: dict[str, Any], semaphore: asyncio.Semaphore):
         async with semaphore:
@@ -82,7 +84,18 @@ class SpotUniverseScanner:
             and float(row.get("quoteVolume", 0) or 0) >= self.engine.config.min_quote_volume_usd
         ]
         liquid.sort(key=lambda row: float(row.get("quoteVolume", 0) or 0), reverse=True)
-        selected = liquid[:self.max_symbols]
+        # Rotate through the full eligible universe instead of scanning only the
+        # highest-volume symbols forever. Liquidity ranking is retained within
+        # each window; every eligible symbol is reached over successive cycles.
+        universe_count = len(liquid)
+        if universe_count:
+            start = self._rotation_cursor % universe_count
+            ordered = liquid[start:] + liquid[:start]
+            selected = ordered[:self.max_symbols]
+            self._rotation_cursor = (start + len(selected)) % universe_count
+        else:
+            selected = []
+        self._cycle_number += 1
         semaphore = asyncio.Semaphore(self.concurrency)
         results = await asyncio.gather(
             *(self._scan_symbol(row["symbol"], row, semaphore) for row in selected),
@@ -98,15 +111,27 @@ class SpotUniverseScanner:
                 failures.append(failure)
             elif signal:
                 signals.append(signal.to_dict())
+        # Rank early setups ahead of late/extended moves. Price acceleration is
+        # a tie-breaker only, never a standalone signal trigger.
+        ticker_by_symbol = {row["symbol"]: row for row in selected}
+        for item in signals:
+            ticker = ticker_by_symbol.get(item["symbol"], {})
+            acceleration = float(ticker.get("priceChangePercent", 0) or 0)
+            item.setdefault("metadata", {})["price_change_24h_pct"] = acceleration
+            item["metadata"]["scan_cycle"] = self._cycle_number
         signals.sort(key=lambda item: (
-            item["status"] == "ENTRY_READY",
             item["status"] == "PRE_EXPLOSION",
-            item["score"],
+            item["status"] == "ENTRY_READY",
+            item["score"] - max(0.0, float(item.get("metadata", {}).get("price_change_24h_pct", 0)) - 12.0) * 0.35,
+            float(ticker_by_symbol.get(item["symbol"], {}).get("quoteVolume", 0) or 0),
         ), reverse=True)
         return {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "exchange": "BINANCE", "market_type": "SPOT", "execution_mode": "PAPER",
             "universe_size": len(tradable), "liquid_candidates": len(liquid),
             "scanned": len(selected), "signals": signals, "failures": failures,
+            "cycle_number": self._cycle_number,
+            "rotation_cursor": self._rotation_cursor,
+            "coverage_note": "Eligible USDT Spot universe is scanned in rotating batches; one cycle is not a full-universe scan.",
             "live_execution_enabled": False,
         }
