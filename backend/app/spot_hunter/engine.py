@@ -93,6 +93,25 @@ class SpotHunterEngine:
         aligned = sum(1 for tf, up in directional.items() if up and timeframe_scores.get(tf, 0) >= 55)
         school_scores = {k: mean(v) if v else 0.0 for k, v in school_samples.items()}
         school_agreement = sum(1 for value in school_scores.values() if value >= 65)
+        valid_detector_rows = {
+            name: [float(row[name]["score"]) for row in detector_diagnostics.values()
+                   if row.get(name, {}).get("valid") and row[name].get("score") is not None]
+            for name in ("structure", "accumulation", "pre_breakout", "demand")
+        }
+        detector_averages = {
+            name: mean(values) if values else 0.0
+            for name, values in valid_detector_rows.items()
+        }
+        coil_timeframes = [
+            tf for tf, row in detector_diagnostics.items()
+            if row.get("pre_breakout", {}).get("valid")
+            and float(row["pre_breakout"].get("score", 0.0)) >= 55
+        ]
+        accumulation_timeframes = [
+            tf for tf, row in detector_diagnostics.items()
+            if row.get("accumulation", {}).get("valid")
+            and float(row["accumulation"].get("score", 0.0)) >= 50
+        ]
 
         if spread_pct is not None and spread_pct > self.config.max_spread_pct:
             warnings.append(f"Spread gate failed: {spread_pct:.3f}% > {self.config.max_spread_pct:.3f}%")
@@ -110,9 +129,14 @@ class SpotHunterEngine:
                 warnings.append("Order book is ask-heavy; demand confirmation is weak")
 
         pre_explosion = (
-            school_scores["wyckoff"] >= 65 and school_scores["smc"] >= 55
+            school_scores["wyckoff"] >= 65
+            and school_scores["smc"] >= 55
             and school_scores["classical"] < 80
             and aligned >= max(2, self.config.min_timeframe_alignment - 1)
+            and detector_averages["pre_breakout"] >= 55
+            and detector_averages["accumulation"] >= 45
+            and detector_averages["demand"] >= 45
+            and len(coil_timeframes) >= 2
         )
         entry_ready = (
             score >= self.config.min_score
@@ -120,6 +144,9 @@ class SpotHunterEngine:
             and school_agreement >= 3
             and timeframe_scores.get("15m", 0) >= 75
             and timeframe_scores.get("1h", 0) >= 65
+            and detector_averages["structure"] >= 45
+            and detector_averages["demand"] >= 50
+            and detector_diagnostics.get("15m", {}).get("regime", {}).get("regime") != "HIGH_VOLATILITY"
         )
 
         stop = entry_low = entry_high = None
@@ -200,7 +227,14 @@ class SpotHunterEngine:
                 "high_water": high_water, "initial_stop": stop,
                 "paper_trailing_stop": trailing_stop,
                 "detector_diagnostics": detector_diagnostics,
-                "engine_version": "2.0.0",
+                "detector_averages": detector_averages,
+                "pre_explosion_evidence": {
+                    "coil_timeframes": coil_timeframes,
+                    "accumulation_timeframes": accumulation_timeframes,
+                    "required_coil_timeframes": 2,
+                    "confirmed": pre_explosion,
+                },
+                "engine_version": "2.1.0",
             },
         )
 
