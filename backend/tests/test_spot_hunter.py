@@ -5,7 +5,7 @@ import pytest
 from app.spot_hunter import Candle, EngineConfig, SignalStatus, SpotHunterEngine
 
 
-def candles(n=100, trend=True):
+def candles(n=120, trend=True):
     rows = []
     price = 100.0
     for i in range(n):
@@ -36,9 +36,22 @@ def test_analyze_returns_structured_signal():
     assert 0 <= signal.score <= 100
     assert set(signal.school_scores) == {"wyckoff", "smc", "ict", "classical"}
     assert signal.status in set(SignalStatus)
+    assert len(signal.targets) == 3
 
 
-def test_tracker_never_claims_execution():
+def test_tracker_updates_progress_and_paper_trailing_stop():
+    engine = SpotHunterEngine()
+    data = {tf: candles() for tf in ("1m", "5m", "15m", "1h", "4h", "1d")}
+    signal = engine.analyze("BTCUSDT", data)
+    tracking = engine.update_tracking("BTCUSDT", signal.price * 1.04)
+    assert tracking["tracked"] is True
+    assert tracking["paper_only"] is True
+    assert tracking["execution"] == "DISABLED"
+    assert 0 <= tracking["target_progress_pct"] <= 100
+    assert isinstance(tracking["targets_reached"], list)
+
+
+def test_tracker_never_claims_execution_without_signal():
     engine = SpotHunterEngine()
     assert engine.update_tracking("BTCUSDT", 100)["tracked"] is False
 
