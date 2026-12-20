@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -86,3 +86,25 @@ async def track(symbol: str, payload: TrackPrice):
         return scanner.engine.update_tracking(symbol.upper(), payload.price)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/spot-hunter/market/{symbol}/candles")
+async def market_candles(
+    symbol: str,
+    timeframe: str = Query(default="15m", pattern="^(1m|5m|15m|1h|4h|1d)$"),
+    limit: int = Query(default=120, ge=60, le=500),
+):
+    """Read-only public Binance Spot candles for the dashboard chart."""
+    normalized = symbol.upper()
+    if not normalized.endswith("USDT") or "/" in normalized or normalized.endswith(("PERP", "BULL", "BEAR")):
+        raise HTTPException(status_code=422, detail="Use a Binance Spot USDT symbol")
+    try:
+        rows = await scanner.provider.klines(normalized, timeframe, limit)
+        candles = [
+            {"time": int(row[0]), "open": float(row[1]), "high": float(row[2]),
+             "low": float(row[3]), "close": float(row[4]), "volume": float(row[5])}
+            for row in rows
+        ]
+        return {"symbol": normalized, "timeframe": timeframe, "candles": candles, "source": "BINANCE_PUBLIC_SPOT"}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Public candle request failed: {type(exc).__name__}") from exc
