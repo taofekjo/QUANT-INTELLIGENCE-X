@@ -4,6 +4,7 @@ from statistics import mean
 from typing import Any
 
 from .indicators import atr, order_book_imbalance
+from .detectors import analyze_accumulation, analyze_demand_quality, analyze_pre_breakout, analyze_regime, analyze_structure
 from .models import Candle, EngineConfig, Signal, SignalStatus
 from .schools import analyze_all_schools
 
