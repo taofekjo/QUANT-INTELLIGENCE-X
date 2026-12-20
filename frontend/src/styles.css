@@ -7,3 +7,31 @@
 .tf-bars{display:grid;gap:10px;padding:20px 3px}.tf-row{display:grid;grid-template-columns:48px 1fr 42px;align-items:center;gap:12px;color:#8292a8;font-size:10px}.tf-row .meter{height:7px}.tf-row b{text-align:right;color:#d9c16d;font-size:10px}.data-card{margin:10px 0}.data-card p{margin:8px 0;line-height:1.5}.data-card .data-nested{margin-top:3px}.app-shell{display:flex;min-height:100vh;background:radial-gradient(ellipse at 65% -15%,#1a2940 0,transparent 42%),#070b12}.app-shell .main{flex:1;min-width:0}.app-shell .page{max-width:1600px;margin:auto;padding:32px 36px 48px}.app-shell .sidebar{position:sticky;top:0;height:100vh;overflow:auto}.app-shell .data-grid{margin:10px 0}@media(max-width:760px){.app-shell .sidebar{position:fixed;height:100vh}.app-shell .page{padding:22px 12px 35px}.tf-row{grid-template-columns:35px 1fr 34px;gap:7px}}
 
 .chart-controls{display:flex;gap:5px;margin-top:13px}.chart-controls button{background:#101b29;border:1px solid #2a3b50;color:#8fa0b6;border-radius:5px;padding:6px 11px;font-size:9px}.chart-controls button.selected{background:#d7b65f;color:#15130d;border-color:#d7b65f}.price-chart{width:100%;height:240px;margin:8px 0;display:block}.chart-panel .panel-head{align-items:center}.chart-panel .panel-head>div{display:flex;align-items:center;gap:7px}
+
+
+/* SPOT HUNTER PRO — full visual intelligence dashboard */
+.visual-intel{margin-top:14px;padding:19px;background:linear-gradient(145deg,#101b29,#0b131e);border:1px solid #263a50;border-radius:13px;box-shadow:0 18px 48px #0003}
+.intel-head{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:15px}
+.intel-kicker{font-size:8px;letter-spacing:.17em;color:#d7b65f;font-weight:800}
+.intel-head h2{font:600 17px 'Space Grotesk';margin:6px 0 4px;color:#e8edf5}
+.intel-head p{font-size:9px;color:#8293a8}
+.intel-symbol{border:1px solid #645431;background:#211e17;color:#e5c56e;border-radius:6px;padding:8px 11px;font-size:9px;font-weight:800;letter-spacing:.08em}
+.intel-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:10px}
+.intel-tile{padding:13px;background:#0a121d;border:1px solid #223247;border-radius:8px;min-width:0}
+.intel-tile small,.intel-tile span{display:block;color:#8191a6;font-size:8px;letter-spacing:.09em}
+.intel-tile strong{display:block;font:600 27px 'Space Grotesk';color:#e6edf6;margin:8px 0 3px}
+.intel-tile strong.gold{color:#e6c365}.intel-tile strong.green{color:#55d69c}
+.intel-tiles .intel-tile span{font-size:8px;letter-spacing:0}
+.intel-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.intel-panel{padding:14px;background:#0b1420;border:1px solid #1e3045;border-radius:8px;min-width:0}
+.intel-panel-title{display:flex;justify-content:space-between;gap:8px;color:#c5d0df;font-size:8px;font-weight:800;letter-spacing:.1em;margin-bottom:13px}
+.intel-panel-title span{color:#b99b55;font-size:7px}
+.intel-bar{display:grid;grid-template-columns:100px minmax(30px,1fr) 30px;align-items:center;gap:8px;margin:10px 0}
+.intel-bar>span{font-size:7px;color:#8798ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.intel-bar .meter{height:6px;background:#243449}
+.intel-bar .meter i{background:linear-gradient(90deg,#94753b,#e9c96d,#55d69c)}
+.intel-bar>b{font-size:8px;text-align:right;color:#e2c46e}
+.intel-event{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-top:1px solid #1c2b3d;color:#9aabc0;font-size:8px;line-height:1.5}
+.intel-event i{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#58d49b;margin-top:3px;box-shadow:0 0 8px #58d49b}
+.intel-empty{padding:17px 5px;color:#71839a;font-size:9px;text-align:center}
+@media(max-width:760px){.visual-intel{padding:12px}.intel-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.intel-columns{grid-template-columns:1fr}.intel-bar{grid-template-columns:88px minmax(30px,1fr) 28px}.intel-head h2{font-size:14px}.intel-symbol{font-size:7px;padding:7px}}
