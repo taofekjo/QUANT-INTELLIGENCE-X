@@ -35,6 +35,10 @@ class BinanceSpotPublic:
         limit = max(60, min(int(limit), 1000))
         return await self._get("/api/v3/klines", {"symbol": symbol, "interval": interval, "limit": limit})
 
+    async def tickers_24h(self) -> list[dict]:
+        """Return public 24h ticker snapshots for all symbols."""
+        return await self._get("/api/v3/ticker/24hr")
+
     async def ticker_24h(self, symbol: str) -> dict:
         if not symbol.endswith("USDT"):
             raise ValueError("Only Spot USDT symbols are accepted")
