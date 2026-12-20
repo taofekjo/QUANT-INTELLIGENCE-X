@@ -85,4 +85,9 @@ def test_engine_exposes_detector_diagnostics_not_only_signal_score():
     diagnostics = signal.metadata["detector_diagnostics"]
     assert "15m" in diagnostics
     assert {"structure", "accumulation", "pre_breakout", "demand", "regime"} <= set(diagnostics["15m"])
-    assert signal.metadata["engine_version"] == "2.0.0"
+    assert signal.metadata["engine_version"] == "2.1.0"
+    assert set(signal.metadata["detector_averages"]) == {"structure", "accumulation", "pre_breakout", "demand"}
+    evidence = signal.metadata["pre_explosion_evidence"]
+    assert isinstance(evidence["coil_timeframes"], list)
+    assert evidence["required_coil_timeframes"] == 2
+    assert evidence["confirmed"] == (signal.status == SignalStatus.PRE_EXPLOSION or signal.status == SignalStatus.ENTRY_READY)
