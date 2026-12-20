@@ -147,3 +147,15 @@
 .coverage-meta{display:flex;justify-content:space-between;gap:10px;margin-top:12px;color:#91a3b5;font-size:8px}
 .market-health-card p{color:#71869a;font-size:8px;line-height:1.7;margin:14px 0 0}
 @media(max-width:760px){.spot-bottom-grid{grid-template-columns:1fr}.market-map-body{justify-content:flex-start;gap:22px}.market-donut{width:120px;height:120px}.market-donut>div{width:86px;height:86px}.market-donut b{font-size:20px}}
+
+
+.chart-indicators{margin-top:9px;padding:10px 11px;background:#09131d;border:1px solid #1b3041;border-radius:8px}
+.indicator-head{display:flex;justify-content:space-between;align-items:center;color:#91a4b7;font-size:9px;letter-spacing:.06em;margin:3px 0 5px}
+.indicator-head>span{color:#dbe5ee;font-variant-numeric:tabular-nums}.indicator-head small{color:#8295a7;font-size:8px}
+.volume-chart{display:block;width:100%;height:54px;border-bottom:1px solid #213343;margin-bottom:10px}
+.rsi-chart{display:block;width:100%;height:64px;background:repeating-linear-gradient(0deg,transparent 0 20px,#1d3040 21px 22px);border-radius:4px}
+.indicator-head .rsi-hot{color:#ff7783}.indicator-head .rsi-cold{color:#25e99a}.indicator-head .rsi-neutral{color:#e4c66c}
+.liquidity-levels{display:flex;flex-wrap:wrap;align-items:center;gap:9px 18px;padding-top:9px;color:#9babb9;font-size:8px}
+.liquidity-levels span{display:flex;align-items:center;gap:6px}.liquidity-levels b{color:#e1e9ef;font-variant-numeric:tabular-nums}
+.liquidity-levels i{width:7px;height:7px;border-radius:50%}.liq-resistance{background:#e5bd56}.liq-support{background:#17d98a}
+.liquidity-levels>small{color:#647a8d;font-size:7px}
