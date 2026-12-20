@@ -175,3 +175,9 @@
 .monitor-targets{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.monitor-targets span{font-size:9px;padding:5px 7px;border:1px solid #2b3d4d;border-radius:5px;color:#a7b6c4}.monitor-targets span.reached{border-color:#138b62;background:#0c6b4930;color:#4ee5a5}
 @media(max-width:1050px){.monitor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.monitor-grid{grid-template-columns:1fr}.monitor-card{padding:13px}.monitor-price>b{font-size:19px}}
+
+.monitor-history{display:grid;gap:5px;margin-top:12px;padding:9px 10px;border:1px solid #1d3344;border-radius:7px;background:#09131c}
+.monitor-history>small{font-size:8px;color:#8297a9;display:flex;justify-content:space-between}
+.monitor-history svg{display:block;width:100%;height:35px;color:#24d991;overflow:visible}
+.monitor-events{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.monitor-events span{font-size:8px;color:#d9c36b;background:#5b4b1828;border:1px solid #635528;border-radius:5px;padding:4px 6px}
