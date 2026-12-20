@@ -33,6 +33,8 @@ export default function App(){
  {page==='Overview'&&<><div className="hero-grid"><div className="hero-card"><div className="card-eyebrow"><Sparkles size={14}/>{t('PRE-EXPLOSION RADAR','رادار ما قبل الانفجار')}<span>EARLY SETUPS</span></div><div className="hero-score"><strong>{pre.length.toString().padStart(2,'0')}</strong><small>{t('confirmed early setups','فرص مبكرة مؤكدة')}</small></div><p className="signal-name">{t('Requires detector confluence across multiple timeframes.','يتطلب توافق كواشف متعددة عبر أطر زمنية.')}</p><div className="meter"><i style={{width:Math.min(100,pre.length*12)+'%'}}/></div><div className="card-bottom"><span>{t('No prediction is guaranteed','لا يوجد توقع مضمون')}</span><button onClick={()=>setPage('Opportunities')}>{t('VIEW RADAR','عرض الرادار')} →</button></div></div>
  <div className="market-card"><div className="card-eyebrow"><Activity size={14}/>{t('ENGINE SNAPSHOT','ملخص المحرك')}<span>LIVE SERVICE</span></div><div className="ticker-price">{data.scanned??'—'} <small>{t('MARKETS SCANNED','سوق مفحوص')}</small></div><div className="ticker-sub">{t('Universe','إجمالي أزواج USDT')}: {data.universe_size??'—'} · {t('Liquid candidates','مرشحات السيولة')}: {data.liquid_candidates??'—'}</div><div className="snapshot-grid"><div><small>ENTRY READY</small><b className="good">{ready.length}</b></div><div><small>AVG SCORE</small><b>{scoreAvg?scoreAvg.toFixed(1):'—'}</b></div><div><small>FAILURES</small><b>{data.failures?.length??0}</b></div></div></div></div>
  <LiveChart symbol={top?.symbol||'BTCUSDT'}/>
+ <VisualIntelGrid signals={signals} top={top} preCount={pre.length} readyCount={ready.length}/>
+
  <div className="section-title"><div><h2>{t('Analysis engines','محركات التحليل')}</h2><p>{t('Four analysis schools and dedicated detection layers','أربع مدارس تحليل وطبقات كشف متخصصة')}</p></div><span>4 SCHOOLS · 4 DETECTORS</span></div><div className="module-grid">{[['Wyckoff','Supply & demand phases',BookOpen],['SMC','Structure and liquidity',Layers3],['ICT','Time & price delivery',Target],['Classical','Trend and momentum',TrendingUp],['Structure Detector','BOS · sweep · FVG',Crosshair],['Accumulation Detector','Compression · spring',Activity],['Pre-Breakout Detector','Volatility coil · resistance',Zap],['Demand Quality','Volume · order book',ShieldCheck]].map(([name,desc,Icon]:any)=><div className="module" key={name}><div className="module-icon"><Icon size={16}/></div><div><b>{name}</b><small>{desc}</small></div><CheckCircle2 size={14}/></div>)}</div>
  <div className="section-title"><div><h2>{t('Highest-ranked opportunities','أعلى الفرص ترتيباً')}</h2><p>{t('Signals returned by the current scanner cycle','الإشارات الناتجة عن دورة الفحص الحالية')}</p></div><button className="secondary-btn" onClick={()=>setPage('Opportunities')}>{t('ALL OPPORTUNITIES','كل الفرص')} →</button></div><SignalsTable rows={filtered.slice(0,6)} onPick={choose} lang={lang}/></>}
  {page==='Opportunities'&&<><div className="section-title"><div><h2>{t('Opportunity radar','رادار الفرص')}</h2><p>{t('Ranked by status and confluence score','مرتبة حسب الحالة ودرجة التوافق')}</p></div><span>{signals.length} SIGNALS</span></div><SignalsTable rows={filtered} onPick={choose} lang={lang}/>{!filtered.length&&<div className="state">{t('No matching signals yet. Run a scan to retrieve current market results.','لا توجد إشارات مطابقة. ابدأ الفحص لجلب نتائج السوق الحالية.')}</div>}</>}
@@ -44,6 +46,28 @@ export default function App(){
  <div className="disclaimer"><AlertTriangle size={16}/><span><b>{t('Risk notice:','تنبيه المخاطر:')}</b> {t('Signals are analytical observations, not guaranteed predictions or financial advice. The score is not a calibrated probability. Paper mode only; live orders are disabled.','الإشارات ملاحظات تحليلية وليست توقعات مضمونة. الدرجة ليست احتمال نجاح معايراً. وضع تجريبي فقط؛ الأوامر الحقيقية معطلة.')}</span></div>
  <footer>SPOT HUNTER PRO · BINANCE PUBLIC MARKET DATA · PAPER MODE · LIVE EXECUTION DISABLED</footer></div></section></div>
 }
+
+function VisualIntelGrid({signals,top,preCount,readyCount}:{signals:Signal[];top?:Signal;preCount:number;readyCount:number}){
+ const schools=top?.school_scores||{}, detectors=top?.metadata?.detector_averages||{}, tf=top?.timeframe_scores||{};
+ const bars=(items:Record<string,number>,suffix='')=>Object.entries(items).map(([k,v])=><div className="intel-bar" key={k}><span>{k.replaceAll('_',' ').toUpperCase()}</span><div className="meter"><i style={{width:Math.max(0,Math.min(100,Number(v)))+'%'}}/></div><b>{Number(v).toFixed(0)}{suffix}</b></div>);
+ const events=(top?.reasons||[]).slice(0,5);
+ return <section className="visual-intel">
+  <div className="intel-head"><div><span className="intel-kicker">◈ MULTI-LAYER MARKET INTELLIGENCE</span><h2>Live intelligence matrix</h2><p>Confluence, timeframe alignment and early-discovery evidence</p></div><span className="intel-symbol">{top?.symbol||'AWAITING SIGNAL'}</span></div>
+  <div className="intel-tiles">
+   <div className="intel-tile"><small>PRE-EXPLOSION</small><strong className="gold">{preCount.toString().padStart(2,'0')}</strong><span>Early setups</span></div>
+   <div className="intel-tile"><small>ENTRY READY</small><strong className="green">{readyCount.toString().padStart(2,'0')}</strong><span>Paper candidates</span></div>
+   <div className="intel-tile"><small>MARKETS WITH SIGNALS</small><strong>{signals.length.toString().padStart(2,'0')}</strong><span>Current cycle</span></div>
+   <div className="intel-tile"><small>CONFLUENCE INDEX</small><strong>{top?top.score.toFixed(1):'—'}</strong><span>Not a win probability</span></div>
+  </div>
+  <div className="intel-columns">
+   <div className="intel-panel"><div className="intel-panel-title">MULTI-TIMEFRAME ALIGNMENT <span>6 TF</span></div>{bars(tf,'%')}</div>
+   <div className="intel-panel"><div className="intel-panel-title">ANALYSIS SCHOOLS <span>25% EACH</span></div>{bars(schools,'%')}</div>
+   <div className="intel-panel"><div className="intel-panel-title">DETECTION LAYERS <span>4 ENGINES</span></div>{bars(detectors,'%')}</div>
+   <div className="intel-panel intel-evidence"><div className="intel-panel-title">LATEST STRUCTURAL EVIDENCE <span>{events.length} ITEMS</span></div>{events.length?events.map((x,i)=><div className="intel-event" key={i}><i/>{x}</div>):<div className="intel-empty">Run a scan to populate structural evidence.</div>}</div>
+  </div>
+ </section>
+}
+
 function SignalsTable({rows,onPick,lang}:{rows:Signal[];onPick:(s:Signal)=>void;lang:'en'|'ar'}){return <div className="scanner-table"><div className="scan-meta">{lang==='en'?'CURRENT SCAN RESULTS':'نتائج الفحص الحالية'} · {rows.length} {lang==='en'?'VISIBLE':'ظاهرة'}</div><table><thead><tr><th>SYMBOL</th><th>STATUS</th><th>SCORE</th><th>PRICE</th><th>ALIGNMENT</th><th>GRADE</th></tr></thead><tbody>{rows.map(s=><tr key={s.symbol} onClick={()=>onPick(s)}><td><b>{s.symbol}</b></td><td className={s.status==='PRE_EXPLOSION'?'gold':s.status==='ENTRY_READY'?'good':''}>{s.status.replaceAll('_',' ')}</td><td><b>{s.score.toFixed(1)}</b></td><td>{fmt(s.price)}</td><td>{s.aligned_timeframes} TF</td><td>{s.grade}</td></tr>)}</tbody></table>{!rows.length&&<div className="state">{lang==='en'?'No signals in the latest scan.':'لا توجد إشارات في آخر فحص.'}</div>}</div>}
 function DataCard({title,children}:{title:string;children:any}){return <div className="data-card"><small>{title}</small>{children}</div>}
 
