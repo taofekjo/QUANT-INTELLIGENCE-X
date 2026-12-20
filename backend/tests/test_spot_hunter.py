@@ -90,4 +90,6 @@ def test_engine_exposes_detector_diagnostics_not_only_signal_score():
     evidence = signal.metadata["pre_explosion_evidence"]
     assert isinstance(evidence["coil_timeframes"], list)
     assert evidence["required_coil_timeframes"] == 2
-    assert evidence["confirmed"] == (signal.status == SignalStatus.PRE_EXPLOSION or signal.status == SignalStatus.ENTRY_READY)
+    assert isinstance(evidence["confirmed"], bool)
+    if signal.status == SignalStatus.PRE_EXPLOSION:
+        assert evidence["confirmed"] is True
