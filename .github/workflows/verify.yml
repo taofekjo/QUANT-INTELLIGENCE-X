@@ -1,7 +1,7 @@
 name: Verify QUANT INTELLIGENCE X
 on:
   push:
-    branches: [main]
+    branches: [main, "spot-hunter-pro/**"]
   pull_request:
     branches: [main]
 jobs:
